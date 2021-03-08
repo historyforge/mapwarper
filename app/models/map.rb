@@ -37,7 +37,7 @@ class Map < ActiveRecord::Base
   acts_as_enum :rough_state, [:step_1, :step_2, :step_3, :step_4]
   audited :allow_mass_assignment => true
   
-  include PgSearch
+  include PgSearch::Model
   multisearchable :against => [:title, :description], :if => :warped_published_and_public?
   
   scope :warped,    -> { where({ :status => [Map.status(:warped), Map.status(:published)], :map_type => Map.map_type(:is_map)  }) }
@@ -706,7 +706,7 @@ class Map < ActiveRecord::Base
      
     memory_limit = APP_CONFIG["gdal_memory_limit"].blank? ? [] : ["-wm",  APP_CONFIG['gdal_memory_limit'] ]
 
-    command = ["#{GDAL_PATH}gdalwarp", memory_limit, transform_option.strip, resample_option.strip, "-dstalpha", mask_options_array, "-dstnodata", "none", "-s_srs", "EPSG:4326", "#{temp_filename}.vrt", dest_filename, "-co", "TILED=YES", "-co", "COMPRESS=LZW"].reject(&:empty?).flatten
+    command = ["#{GDAL_PATH}gdalwarp", memory_limit, transform_option.strip.split, resample_option.strip, "-dstalpha", mask_options_array, "-dstnodata", "none", "-s_srs", "EPSG:4326", "#{temp_filename}.vrt", dest_filename, "-co", "TILED=YES", "-co", "COMPRESS=JPEG"].reject(&:empty?).flatten
     logger.info command
    
     w_stdout, w_stderr = Open3.capture3( *command )
@@ -750,9 +750,9 @@ class Map < ActiveRecord::Base
       else
         self.status = :warped
       end
-      Spawnling.new do
-        convert_to_png
-      end
+     # Spawnling.new do
+     #  convert_to_png
+     # end
       self.touch(:rectified_at)
     else
       self.status = :available
@@ -971,8 +971,8 @@ class Map < ActiveRecord::Base
   end
   
   def clear_cache
-    Rails.cache.delete_matched ".*/maps/wms/#{self.id}.png\?status=warped.*"
-    Rails.cache.delete_matched "*/maps/tile/#{self.id}/*"
+    # Rails.cache.delete_matched ".*/maps/wms/#{self.id}.png\?status=warped.*"
+    # Rails.cache.delete_matched "*/maps/tile/#{self.id}/*"
   end
 
   #takes in the clipping mask file, transforms it to geo and converts to geojson, returning the geojson

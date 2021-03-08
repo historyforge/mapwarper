@@ -1,9 +1,9 @@
 class UsersController < ApplicationController
   layout 'application'
   
-  before_filter :authenticate_user!, :only => [:show, :edit, :update]
+  before_action :authenticate_user!, :only => [:show, :edit, :update]
 
-  before_filter :check_super_user_role, :only => [:index, :destroy, :enable, :disable, :stats, :disable_and_reset, :force_confirm]
+  before_action :check_super_user_role, :only => [:index, :destroy, :enable, :disable, :stats, :disable_and_reset, :force_confirm]
 
   rescue_from ActiveRecord::RecordNotFound, :with => :bad_record
   
@@ -30,7 +30,7 @@ class UsersController < ApplicationController
       from audits group by user_id, username ORDER BY #{sort_clause}"
 
 
-    @users_activity = Audited::Adapters::ActiveRecord::Audit.paginate_by_sql(the_sql,
+    @users_activity = Audited::Audit.paginate_by_sql(the_sql,
                                                :page => params[:page],
                                                :per_page => 30)
   end

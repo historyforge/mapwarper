@@ -2,38 +2,27 @@ class MapsController < ApplicationController
 
   layout 'mapdetail', :only => [:show, :edit, :preview, :warp, :clip, :align, :activity, :warped, :export, :metadata, :comments]
   
-  before_filter :store_location, :only => [:warp, :align, :clip, :export, :edit, :comments ]
+  before_action :store_location, :only => [:warp, :align, :clip, :export, :edit, :comments ]
   
-  before_filter :authenticate_user!, :only => [:new, :create, :edit, :update, :destroy, :delete, :warp, :rectify, :clip, :align, :warp_align, :mask_map, :delete_mask, :save_mask, :save_mask_and_warp, :set_rough_state, :set_rough_centroid, :publish, :trace, :id, :map_type]
+  before_action :authenticate_user!, :only => [:new, :create, :edit, :update, :destroy, :delete, :warp, :rectify, :clip, :align, :warp_align, :mask_map, :delete_mask, :save_mask, :save_mask_and_warp, :set_rough_state, :set_rough_centroid, :publish, :trace, :id, :map_type]
  
-  before_filter :check_administrator_role, :only => [:publish, :csv]
+  before_action :check_administrator_role, :only => [:publish, :csv]
  
-  before_filter :find_map_if_available,
+  before_action :find_map_if_available,
     :except => [:show, :index, :wms, :tile, :mapserver_wms, :warp_aligned, :status, :new, :create, :update, :edit, :tag, :geosearch, :csv]
 
-  before_filter :check_link_back, :only => [:show, :warp, :clip, :align, :warped, :export, :activity]
-  before_filter :check_if_map_is_editable, :only => [:edit, :update, :map_type]
-  before_filter :check_if_map_can_be_deleted, :only => [:destroy, :delete]
-  #skip_before_filter :verify_authenticity_token, :only => [:save_mask, :delete_mask, :save_mask_and_warp, :mask_map, :rectify, :set_rough_state, :set_rough_centroid]
-  before_filter :set_wms_format, :only => :wms
+  before_action :check_link_back, :only => [:show, :warp, :clip, :align, :warped, :export, :activity]
+  before_action :check_if_map_is_editable, :only => [:edit, :update, :map_type]
+  before_action :check_if_map_can_be_deleted, :only => [:destroy, :delete]
+  #skip_before_action :verify_authenticity_token, :only => [:save_mask, :delete_mask, :save_mask_and_warp, :mask_map, :rectify, :set_rough_state, :set_rough_centroid]
+  before_action :set_wms_format, :only => :wms
 
   rescue_from ActiveRecord::RecordNotFound, :with => :bad_record
 
   helper :sort
   include SortHelper
   
-  require 'digest/sha1'
-  caches_action :wms, 
-     unless: -> { request.params["request"] == "GetCapabilities" },
-    :cache_path => Proc.new { |c| 
-      string =  c.params.to_s
-      {:status => c.params["status"] || c.params["STATUS"], :tag => Digest::SHA1.hexdigest(string)}
-    }
-  caches_action :tile, :cache_path => Proc.new { |c| 
-      string =  c.params.to_s
-      {:tag => Digest::SHA1.hexdigest(string)}
-    }
-  
+ 
   ###############
   #
   # CRUD
@@ -527,7 +516,8 @@ class MapsController < ApplicationController
     @current_tab = "warp"
     @selected_tab = 2
     @html_title = t('.title')+ @map.id.to_s
-    @bestguess_places = @map.find_bestguess_places  if (!@map.has_metadata_location? && @map.gcps.hard.empty?)
+    # @bestguess_places = @map.find_bestguess_places  if (!@map.has_metadata_location? && @map.gcps.hard.empty?)
+    @center_map = !@map.has_metadata_location? && @map.gcps.hard.empty?
     @other_layers = Array.new
     @map.layers.visible.each do |layer| 
       @other_layers.push(layer.id)
@@ -776,76 +766,23 @@ class MapsController < ApplicationController
 
 
 
+  require 'digest/sha1'
   require 'mapscript'
   include Mapscript
 
   def wms
-    
-    @map = Map.find(params[:id])
-    #status is additional query param to show the unwarped wms
-    status = params["STATUS"].to_s.downcase || "unwarped"
-
     if params["REQUEST"] == "GetLegendGraphic" || params["request"] == "GetLegendGraphic"
       thumb
       return false
     end
 
-    ows = Mapscript::OWSRequest.new
-    
-    ok_params = Hash.new
-    # params.each {|k,v| k.upcase! } frozen string error
-    params.each {|k,v| ok_params[k.upcase] = v }
+    @map = Map.find(params[:id])
 
-    [:request, :version, :transparency, :service, :srs, :width, :height, :bbox, :format, :srs].each do |key|
-      ows.setParameter(key.to_s, ok_params[key.to_s.upcase]) unless ok_params[key.to_s.upcase].nil?
+    cache_key = "map-#{params[:id]}-#{@map.updated_at.to_i}-#{Digest::SHA1.hexdigest(params.to_s)}"
+    data, ctype = Rails.cache.fetch(cache_key) do
+      generate_wms_image
     end
-    
-    ows.setParameter("VeRsIoN","1.1.1")
-    ows.setParameter("STYLES", "")
-    ows.setParameter("LAYERS", "image")
-    ows.setParameter("COVERAGE", "image")
-    
-    mapsv = Mapscript::MapObj.new(File.join(Rails.root, '/lib/mapserver/wms.map'))
-    projfile = File.join(Rails.root, '/lib/proj')
-    mapsv.setConfigOption("PROJ_LIB", projfile)
-    #map.setProjection("init=epsg:900913")
-    mapsv.applyConfigOptions
-    rel_url_root =  (ActionController::Base.relative_url_root.blank?)? '' : ActionController::Base.relative_url_root
-    mapsv.setMetaData("wms_onlineresource",
-      "http://" + request.host_with_port + rel_url_root + "/maps/wms/#{@map.id}")
-    
-    raster = Mapscript::LayerObj.new(mapsv)
-    raster.name = "image"
-    raster.type = Mapscript::MS_LAYER_RASTER
-    raster.addProcessing("RESAMPLE=BILINEAR")
-
-    if status == "unwarped"
-      raster.data = @map.unwarped_filename
-      
-      #HTTP CACHING for unwarped image (used by passenger and browser)
-      expires_in 10.months, :public => true
-    
-    else #show the warped map
-      raster.data = @map.warped_filename
-    end
-    
-    raster.status = Mapscript::MS_ON
-    raster.dump = Mapscript::MS_TRUE
-    raster.metadata.set('wcs_formats', 'GEOTIFF')
-    raster.metadata.set('wms_title', @map.title)
-    raster.metadata.set('wms_srs', 'EPSG:4326 EPSG:3857 EPSG:4269 EPSG:900913')
-    #raster.debug = Mapscript::MS_TRUE
-    raster.setProcessingKey("CLOSE_CONNECTION", "ALWAYS")
-    
-    Mapscript::msIO_installStdoutToBuffer
-    result = mapsv.OWSDispatch(ows)
-    content_type = Mapscript::msIO_stripStdoutBufferContentType || "text/plain"
-    result_data = Mapscript::msIO_getStdoutBufferBytes
-    
-    send_data result_data, :type => content_type, :disposition => "inline"
-    Mapscript::msIO_resetHandlers
-    
-    
+    send_data data, :type => ctype, :disposition => "inline"
   end
   
   def tile
@@ -872,7 +809,65 @@ class MapsController < ApplicationController
   
   
   private
-  
+
+  def generate_wms_image
+    status = params["STATUS"].to_s.downcase || "unwarped"
+
+    ows = Mapscript::OWSRequest.new
+
+    ok_params = Hash.new
+    # params.each {|k,v| k.upcase! } frozen string error
+    params.each { |k, v| ok_params[k.upcase] = v }
+
+    [:request, :version, :transparency, :service, :srs, :width, :height, :bbox, :format, :srs].each do |key|
+      ows.setParameter(key.to_s, ok_params[key.to_s.upcase]) unless ok_params[key.to_s.upcase].nil?
+    end
+
+    ows.setParameter("VeRsIoN", "1.1.1")
+    ows.setParameter("STYLES", "")
+    ows.setParameter("LAYERS", "image")
+    ows.setParameter("COVERAGE", "image")
+
+    mapsv = Mapscript::MapObj.new(File.join(Rails.root, '/lib/mapserver/wms.map'))
+    projfile = File.join(Rails.root, '/lib/proj')
+    mapsv.setConfigOption("PROJ_LIB", projfile)
+    #map.setProjection("init=epsg:900913")
+    mapsv.applyConfigOptions
+    rel_url_root = (ActionController::Base.relative_url_root.blank?) ? '' : ActionController::Base.relative_url_root
+    mapsv.setMetaData("wms_onlineresource",
+                      "http://" + request.host_with_port + rel_url_root + "/maps/wms/#{@map.id}")
+
+    raster = Mapscript::LayerObj.new(mapsv)
+    raster.name = "image"
+    raster.type = Mapscript::MS_LAYER_RASTER
+    raster.addProcessing("RESAMPLE=BILINEAR")
+
+    if status == "unwarped"
+      raster.data = @map.unwarped_filename
+
+      #HTTP CACHING for unwarped image (used by passenger and browser)
+      # expires_in 10.months, :public => true
+
+    else #show the warped map
+      raster.data = @map.warped_filename
+    end
+
+    raster.status = Mapscript::MS_ON
+    raster.dump = Mapscript::MS_TRUE
+    raster.metadata.set('wcs_formats', 'GEOTIFF')
+    raster.metadata.set('wms_title', @map.title)
+    raster.metadata.set('wms_srs', 'EPSG:4326 EPSG:3857 EPSG:4269 EPSG:900913')
+    #raster.debug = Mapscript::MS_TRUE
+    raster.setProcessingKey("CLOSE_CONNECTION", "ALWAYS")
+
+    Mapscript::msIO_installStdoutToBuffer
+    result = mapsv.OWSDispatch(ows)
+    content_type = Mapscript::msIO_stripStdoutBufferContentType || "text/plain"
+    result_data = Mapscript::msIO_getStdoutBufferBytes
+    Mapscript::msIO_resetHandlers
+    [result_data, content_type]
+  end
+
   def rectify_main
     resample_param = params[:resample_options]
     transform_param = params[:transform_options]
