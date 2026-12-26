@@ -776,7 +776,7 @@ class MapsController < ApplicationController
     wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
 
-    cache_key = "map-#{params[:id]}-#{@map.updated_at.to_i}-#{Digest::SHA1.hexdigest(params.to_s)}"
+    cache_key = "wms/#{@map.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
       generate_wms_image(wms_parameters)
     end

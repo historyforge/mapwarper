@@ -31,7 +31,7 @@ class LayerTest < ActiveSupport::TestCase
     FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map_warped.tif'), warped_filename)
 
     assert_not File.exist?(layer.tileindex_path)
-    layer.create_tileindex
+    assert layer.create_tileindex
 
     assert File.exist?(layer.tileindex_path)
     index_info, error, status = Open3.capture3('ogrinfo', '-al', '-ro', layer.tileindex_path)
