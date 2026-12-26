@@ -2,7 +2,7 @@ require 'test_helper'
 
 class LayerTest < ActiveSupport::TestCase
   setup do
-    @layer = FactoryGirl.create(:layer_with_maps)
+    @layer = FactoryBot.create(:layer_with_maps)
   end
   
   teardown do
@@ -19,14 +19,14 @@ class LayerTest < ActiveSupport::TestCase
   
   test "can have and add rectified maps" do
     assert_equal 0, @layer.rectified_maps_count
-    warped_map =  FactoryGirl.create(:warped_map)
+    warped_map =  FactoryBot.create(:warped_map)
     @layer.maps << warped_map
     @layer.update_counts
     assert_equal 1, @layer.rectified_maps_count
   end
   
   test "a warped map defines its mosaic tile index and bounds" do
-    layer = FactoryGirl.create(:layer_with_warped_maps)
+    layer = FactoryBot.create(:layer_with_warped_maps)
     warped_filename = layer.maps.first.warped_filename
     FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map_warped.tif'), warped_filename)
 

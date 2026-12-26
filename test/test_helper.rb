@@ -28,26 +28,26 @@ Paperclip::Attachment.default_options[:path] = "#{TEST_PUBLIC_DIR}:url"
 Minitest.after_run { FileUtils.remove_entry(test_storage) }
 
 class ActiveSupport::TestCase
-  include FactoryGirl::Syntax::Methods
+  include FactoryBot::Syntax::Methods
   fixtures :all
 
   Map.auditing_enabled = false
   Gcp.auditing_enabled = false
 
   def admin_sign_in
-    admin_user = FactoryGirl.create(:admin)
+    admin_user = FactoryBot.create(:admin)
     request.env["devise.mapping"] = Devise.mappings[:admin]
     sign_in admin_user
   end
   
   def normal_user_sign_in
-    user = FactoryGirl.create(:user)
+    user = FactoryBot.create(:user)
     request.env["devise.mapping"] = Devise.mappings[:user]
     sign_in user
   end
   
    def editor_user_sign_in
-    user = FactoryGirl.create(:editor)
+    user = FactoryBot.create(:editor)
     request.env["devise.mapping"] = Devise.mappings[:editor]
     sign_in user
   end

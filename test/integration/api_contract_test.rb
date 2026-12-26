@@ -1,6 +1,20 @@
 require 'test_helper'
 
 class ApiContractTest < ActionDispatch::IntegrationTest
+  test 'an existing legacy account can sign in and its password is upgraded' do
+    user = create(:user)
+    legacy_hash = "{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=\n" # Historical encoding of the synthetic password "password".
+    user.update_column(:encrypted_password, legacy_hash)
+
+    post user_session_path, params: { user: { email: user.email, password: 'password' } }
+
+    assert_response :redirect
+    get new_map_path
+    assert_response :success
+    refute_equal legacy_hash, user.reload.encrypted_password
+    assert BCrypt::Password.new(user.encrypted_password).is_password?('password')
+  end
+
   test 'map JSON includes a usable WMS and tile URL' do
     map = create(:available_map)
     host! 'maps.example.test'

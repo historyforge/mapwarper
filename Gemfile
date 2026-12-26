@@ -6,7 +6,7 @@ gem 'json', '~> 2.0', require: false
 gem 'matrix', require: false
 
 # Bundle edge Rails instead: gem 'rails', github: 'rails/rails'
-gem 'rails', '~> 6.1.7'
+gem 'rails', '~> 7.2.4'
 # Use sqlite3 as the database for Active Record
 #gem 'sqlite3'
 # Use SCSS for stylesheets
@@ -51,7 +51,7 @@ gem 'omniauth-rails_csrf_protection', '~> 0.1.2'
 gem 'pg' #, '~>0.21'
 gem 'hcaptcha'
 
-gem 'activerecord-postgis-adapter', '~> 7.1'
+gem 'activerecord-postgis-adapter', '~> 10.0'
 
 gem 'acts-as-taggable-on' #, '~> 3.5.0'
 gem 'kt-paperclip', '~> 8.0.0', require: 'paperclip'
@@ -61,7 +61,7 @@ gem 'spawnling', '~>2.1'
 #Rails 4 support for the audited (acts_as_audited gem) is not quite rails4 worthy - see #https://github.com/collectiveidea/audited/pull/166
 #gem 'audited-activerecord', github: 'timwaters/audited', branch: 'rails4'
 # gem 'audited-activerecord' #, '~> 5'
-gem "audited", "~> 4.7"
+gem "audited", "~> 5.8"
 
 gem 'georuby'
 
@@ -99,6 +99,6 @@ group :test do
   gem 'capybara', '~> 3.35.0'
   gem 'selenium-webdriver', '~> 3.142'
   gem 'mocha'
-  gem 'factory_girl_rails'
+  gem 'factory_bot_rails'
   gem 'webmock'
 end

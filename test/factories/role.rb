@@ -1,11 +1,11 @@
-FactoryGirl.define do
+FactoryBot.define do
 
   factory :admin_role, :class => Role do
-    name :administrator
+    name { :administrator }
   end
   
   factory :editor_role, :class => Role do
-    name :editor
+    name { :editor }
   end
   
 end

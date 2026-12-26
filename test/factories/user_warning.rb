@@ -1,8 +1,8 @@
-FactoryGirl.define do
+FactoryBot.define do
   
     factory :warning, :class => UserWarning do
-      category "prune"
-      note "foo bar"
+      category { "prune" }
+      note { "foo bar" }
       user { |u| [u.association(:user)] }
     end
    

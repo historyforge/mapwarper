@@ -4,11 +4,11 @@ require 'test_helper'
 class MapTest < ActiveSupport::TestCase
  
   setup do
-    @map = FactoryGirl.create(:available_map)
+    @map = FactoryBot.create(:available_map)
     
-    FactoryGirl.create(:gcp_1, :map => @map)
-    FactoryGirl.create(:gcp_2, :map => @map)
-    FactoryGirl.create(:gcp_3, :map => @map)
+    FactoryBot.create(:gcp_1, :map => @map)
+    FactoryBot.create(:gcp_2, :map => @map)
+    FactoryBot.create(:gcp_3, :map => @map)
   end
   
   teardown do
@@ -46,15 +46,20 @@ class MapTest < ActiveSupport::TestCase
     assert_equal [nil, @map.bbox], audit.audited_changes.fetch('bbox')
     previous_geometry, audited_geometry = audit.audited_changes.fetch('bbox_geom')
     assert_nil previous_geometry
-    assert_equal polygon.as_text, audited_geometry.as_text
+    assert_equal polygon.srid, audited_geometry.srid
+    assert_equal polygon.num_interior_rings, audited_geometry.num_interior_rings
+    assert_equal polygon.exterior_ring.points.map { |point| [point.x, point.y] },
+                 audited_geometry.exterior_ring.points.map { |point| [point.x, point.y] }
   end
 
   test "map and control point audits preserve decimal coordinates" do
     latitude = BigDecimal('58.3801234567')
     longitude = BigDecimal('26.7371234567')
 
-    Map.with_auditing { @map.update!(metadata_lat: latitude, metadata_lon: longitude) }
-    changes = @map.audits.find_by!(action: 'update').audited_changes
+    assert_difference -> { @map.audits.count }, 1 do
+      Map.with_auditing { @map.update!(metadata_lat: latitude, metadata_lon: longitude) }
+    end
+    changes = @map.audits.reorder(version: :desc).first!.audited_changes
     assert_equal [nil, latitude], changes.fetch('metadata_lat')
     assert_equal [nil, longitude], changes.fetch('metadata_lon')
     assert_equal [latitude, longitude], [@map.reload.metadata_lat, @map.metadata_lon]
@@ -70,7 +75,7 @@ class MapTest < ActiveSupport::TestCase
   
   test "cannot have two maps with the same filename" do
     assert_raise ActiveRecord::RecordInvalid do
-      @copymap = FactoryGirl.create(:available_map, :title =>"copied")   
+      @copymap = FactoryBot.create(:available_map, :title =>"copied")
     end
   end
 

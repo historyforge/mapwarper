@@ -1,12 +1,20 @@
 require File.expand_path('../boot', __FILE__)
 
-require 'rails/all'
+require 'rails'
+require 'active_record/railtie'
+require 'active_job/railtie'
+require 'action_controller/railtie'
+require 'action_mailer/railtie'
+require 'action_view/railtie'
+require 'sprockets/railtie'
+require 'rails/test_unit/railtie'
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
 require 'dotenv'
+require 'rgeo'
 Dotenv.load('.env', ".env.#{Rails.env}")
 
 module Rails5Mapwarper
@@ -32,9 +40,14 @@ module Rails5Mapwarper
     # coordinates, PostGIS shapes, and time-zone-aware timestamps.
     config.active_record.yaml_column_permitted_classes = [
       Symbol, BigDecimal, Time, ActiveSupport::TimeWithZone, ActiveSupport::TimeZone,
-      'RGeo::Cartesian::Factory', 'RGeo::Cartesian::PointImpl', 'RGeo::Cartesian::PolygonImpl',
-      'RGeo::Geos::CAPIFactory', 'RGeo::Geos::CAPIPointImpl', 'RGeo::Geos::CAPIPolygonImpl'
+      ActsAsTaggableOn::TagList, ActsAsTaggableOn::DefaultParser,
+      RGeo::Cartesian::Factory, RGeo::Cartesian::PointImpl, RGeo::Cartesian::PolygonImpl
     ]
+    if RGeo::Geos.capi_supported?
+      config.active_record.yaml_column_permitted_classes.concat([
+        RGeo::Geos::CAPIFactory, RGeo::Geos::CAPIPointImpl, RGeo::Geos::CAPIPolygonImpl
+      ])
+    end
 
     config.api_only = false
     config.middleware.use Rack::MethodOverride

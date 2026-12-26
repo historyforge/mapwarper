@@ -3,8 +3,8 @@ require 'test_helper'
 class UserWarningTest < ActiveSupport::TestCase
 
   setup do
-    @user = FactoryGirl.create(:user)
-    @warning = FactoryGirl.create(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are nice")
+    @user = FactoryBot.create(:user)
+    @warning = FactoryBot.create(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are nice")
   end
     
   test "be valid" do
@@ -22,26 +22,26 @@ class UserWarningTest < ActiveSupport::TestCase
   end
 
   test "can have two different warnings" do
-    another_warning = FactoryGirl.create(:warning, :user => @user, :category => "bar", :note => "maps are great")
+    another_warning = FactoryBot.create(:warning, :user => @user, :category => "bar", :note => "maps are great")
     assert another_warning.valid?
   end
 
   test "can have two similar warnings but different statuses" do
-    another_warning = FactoryGirl.create(:warning, :user => @user, :category => "foo", :status => "closed", :note => "maps are great")
+    another_warning = FactoryBot.create(:warning, :user => @user, :category => "foo", :status => "closed", :note => "maps are great")
     assert another_warning.valid?
   end
 
   test "cannot have two open warnings with the same category, user" do
-    another_warning = FactoryGirl.build(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are great")
+    another_warning = FactoryBot.build(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are great")
     assert_not another_warning.valid?
 
     assert_raise ActiveRecord::RecordInvalid do
-      FactoryGirl.create(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are great")
+      FactoryBot.create(:warning, :user => @user, :category => "foo", :status => "open", :note => "maps are great")
     end
   end
 
   test "can have two warnings with the same category and user but non open statuses" do
-    another_warning = FactoryGirl.build(:warning, :user => @user, :category => "foo", :status => "close", :note => "maps are great")
+    another_warning = FactoryBot.build(:warning, :user => @user, :category => "foo", :status => "close", :note => "maps are great")
     assert another_warning.valid?
 
     another_warning.save!

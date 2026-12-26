@@ -1,21 +1,21 @@
 require 'test_helper'
 
 class ApiImportsControllerTest < ActionController::TestCase
-  include Devise::TestHelpers
+  include Devise::Test::ControllerHelpers
   tests  Api::V1::ImportsController
     
   setup do
-    @user = FactoryGirl.create(:admin)
+    @user = FactoryBot.create(:admin)
     request.env["devise.mapping"] = Devise.mappings[:admin] 
     sign_in @user 
-    @import = FactoryGirl.create(:import, :user => @user)
+    @import = FactoryBot.create(:import, :user => @user)
     @import.save
   end
  
   test "create" do
   
     assert_difference('Import.count', 1) do
-      import_one_file = fixture_file_upload("data/imports/import_one.csv", "text/csv")
+      import_one_file = fixture_file_upload(Rails.root.join("test/fixtures/data/imports/import_one.csv"), "text/csv")
       post :create, params: { 'data' => {'type' => "imports", "attributes"=>{:name => "new import", :metadata => import_one_file}} }
 
     end
@@ -70,8 +70,8 @@ class ApiImportsControllerTest < ActionController::TestCase
   end
 
   test "maps" do
-    map = FactoryGirl.create(:basic_map)
-    map2 = FactoryGirl.create(:unstubbed_map)
+    map = FactoryBot.create(:basic_map)
+    map2 = FactoryBot.create(:unstubbed_map)
     @import.maps << [map, map2]
     get :maps, params: { :id => @import.id }
     assert_response :ok
