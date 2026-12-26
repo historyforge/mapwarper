@@ -60,7 +60,7 @@ class LayersControllerTest < ActionController::TestCase
       assert_response :success
       body = JSON.parse(response.body)
 
-      assert_equal @layer.name, body["data"][0]["attributes"]["name"]
+      assert_equal [@warped_layer.id.to_s], body.fetch("data").map { |record| record.fetch("id") }
       
       #within, so expect 0
       get :index, format: :json, params: { :bbox => "26.849937539609, 58.328018921793, 26.779899697812, 58.421402710855", :operation => "within" }
@@ -73,13 +73,13 @@ class LayersControllerTest < ActionController::TestCase
       get :index, format: :json, params: { :bbox => "26.633644204648, 58.302613038003, 26.859550576718, 58.428269165933", :operation => "intersect" }
       assert_response :success
       body = JSON.parse(response.body)
-      assert_equal @layer.name, body["data"][0]["attributes"]["name"]
+      assert_equal [@warped_layer.id.to_s], body.fetch("data").map { |record| record.fetch("id") }
       
       #within, so expect 0
       get :index, format: :json, params: { :bbox => "26.633644204648, 58.302613038003, 26.859550576718, 58.428269165933", :operation => "within" }
       assert_response :success
       body = JSON.parse(response.body)
-      assert_equal @layer.name, body["data"][0]["attributes"]["name"]
+      assert_equal [@warped_layer.id.to_s], body.fetch("data").map { |record| record.fetch("id") }
       
     end
     
@@ -87,7 +87,7 @@ class LayersControllerTest < ActionController::TestCase
       get :index, format: :json, params: { :bbox => "26.849937539609, 58.328018921793, 26.779899697812, 58.421402710855", :query =>"name",:operation => "intersect" }
       assert_response :success
       body = JSON.parse(response.body)
-      assert_equal @layer.name, body["data"][0]["attributes"]["name"]
+      assert_equal [@warped_layer.id.to_s], body.fetch("data").map { |record| record.fetch("id") }
       
       get :index, format: :json, params: { :bbox => "26.849937539609, 58.328018921793, 26.779899697812, 58.421402710855", :query =>"layer",:operation => "intersect" }
       assert_response :success

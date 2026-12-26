@@ -81,6 +81,8 @@ class MapTest < ActiveSupport::TestCase
     assert_not_nil @map.mask_geojson
     json = JSON.parse(@map.mask_geojson)
     assert_equal "FeatureCollection", json["type"]
+  ensure
+    FileUtils.rm_f([@map.masked_src_filename, @map.masking_file_gml, @map.masking_file_gfs])
   end
 
   test "Paperclip cleans filenames" do

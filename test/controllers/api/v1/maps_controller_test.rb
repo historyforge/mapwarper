@@ -16,6 +16,7 @@ class MapsControllerTest < ActionController::TestCase
   class SingleMapTest < MapsControllerTest
     
     def cleanup_images(map)
+      FileUtils.rm_f(map.masked_src_filename)
       if File.exists?(map.temp_filename)
         File.delete(map.temp_filename)
       end
@@ -244,6 +245,7 @@ class MapsControllerTest < ActionController::TestCase
       end
 
       test "a failed GDAL crop is reported and leaves no masked raster" do
+        refute File.exist?(@map.masked_src_filename)
         post :mask, format: :json, params: { id: @map.id, output: rectangular_mask.sub('feature:features', 'feature:other').sub('/feature:features', '/feature:other') }
         assert_response :ok
 
