@@ -3,6 +3,7 @@ require 'action_dispatch/system_test_case'
 require 'capybara/rails'
 require 'selenium-webdriver'
 require 'tempfile'
+require 'uri'
 
 Capybara.app = Rack::Static.new(Rails.application, urls: ['/uploads'], root: TEST_PUBLIC_DIR)
 
@@ -36,38 +37,37 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     WebMock.disable_net_connect!
   end
 
-  test 'an administrator can rectify a scan and publish tiles for an anonymous overlay' do
-    publisher = create(:admin)
-    title = 'Ithaca town map'
-    visit new_map_path
-    assert_current_path new_user_session_path
-    fill_in 'user_email', with: publisher.email
-    fill_in 'user_password', with: publisher.password
-    find('form#new_user input[type=submit]').click
-
-    assert_current_path new_map_path
-    fill_in 'map_title', with: title
-    attach_file 'map_upload', Rails.root.join('test/fixtures/data/100x70map.png')
-    click_button 'Create'
-
-    assert_selector '.maplist_title', text: title
-    map = Map.find_by!(title: title)
-    assert_equal publisher.id, map.owner_id
-    assert_equal :available, map.status
-    thumbnail = find("img[src^='/uploads/#{map.id}/thumb/']")
-    assert page.evaluate_async_script(<<~JS, thumbnail), 'Uploaded thumbnail could not be loaded'
-      const [image, done] = arguments;
-      image.decode().then(() => done(image.naturalWidth > 0), () => done(false));
-    JS
+  test 'an administrator can place control points and publish a mosaic for a WMS consumer' do
+    map = upload_scan
 
     visit warp_map_path(map)
+    find('#from_map [title^="Add Control Point"]').click
     click_link 'controlPointLink'
-    upload_control_points
-    assert_current_path map_path(map), ignore_query: true
+
+    points = [
+      [25, 20, -76.507, 42.450],
+      [75, 20, -76.493, 42.450],
+      [25, 50, -76.507, 42.440],
+      [75, 50, -76.493, 42.440]
+    ]
+    points.each_with_index do |(x, y, lon, lat), index|
+      click_map_position('from_map', x, map.height - y)
+      click_map_position('to_map', lon, lat)
+      find('#GcpButton:enabled').click
+      assert_selector '#gcp_list tr', count: index + 1
+    end
 
     visit warp_map_path(map)
     click_link 'controlPointLink'
     assert_selector '#gcp_list tr', count: 4
+    map.gcps.order(:id).zip(points).each do |point, (x, y, lon, lat)|
+      assert_in_delta x, point.x, 0.5
+      assert_in_delta y, point.y, 0.5
+      # Browser clicks resolve to screen pixels. At zoom 15 this allows about five pixels.
+      assert_in_delta lon, point.lon, 0.00022
+      assert_in_delta lat, point.lat, 0.00022
+    end
+
     find('#warp_button').click
     assert_text 'Map rectified.', wait: 20
 
@@ -86,10 +86,112 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal "/maps/tile/#{map.id}/{z}/{x}/{y}.png", template
 
     # The tile at z=14/x=4710/y=6054 covers the center of the control points.
-    assert_anonymous_tile(template.sub('{z}', '14').sub('{x}', '4710').sub('{y}', '6054'))
+    assert_anonymous_raster(template.sub('{z}', '14').sub('{x}', '4710').sub('{y}', '6054'))
+
+    visit new_layer_path
+    fill_in 'layer_name', with: 'Ithaca mosaic'
+    find('label', text: map.title).click
+    click_button 'Create'
+
+    assert_selector '.layer_title', text: 'Ithaca mosaic'
+    mosaic = Layer.find_by!(name: 'Ithaca mosaic')
+    assert_equal [map.id], mosaic.map_ids
+    assert_equal 1, mosaic.rectified_maps_count
+    assert mosaic.is_visible?
+
+    within('#wooTabs') { click_link 'Export', exact: true }
+    capabilities_url = find_link('WMS Capabilities URL')[:href]
+    assert_anonymous_mosaic_wms(capabilities_url, mosaic.name)
+  end
+
+  test 'an administrator can import control points from a CSV' do
+    map = upload_scan
+    visit warp_map_path(map)
+    click_link 'controlPointLink'
+    upload_control_points
+    assert_current_path map_path(map), ignore_query: true
+
+    visit warp_map_path(map)
+    click_link 'controlPointLink'
+    assert_selector '#gcp_list tr', count: 4
+    assert_equal %w[Northeast Northwest Southeast Southwest], map.gcps.order(:name).pluck(:name)
   end
 
   private
+
+  def upload_scan
+    publisher = create(:admin)
+    title = 'Ithaca town map'
+    visit new_map_path
+    assert_current_path new_user_session_path
+    fill_in 'user_email', with: publisher.email
+    fill_in 'user_password', with: publisher.password
+    find('form#new_user input[type=submit]').click
+
+    assert_current_path new_map_path
+    fill_in 'map_title', with: title
+    fill_in 'map_metadata_lat', with: '42.445'
+    fill_in 'map_metadata_lon', with: '-76.5'
+    attach_file 'map_upload', Rails.root.join('test/fixtures/data/100x70map.png')
+    click_button 'Create'
+
+    assert_selector '.maplist_title', text: title
+    map = Map.find_by!(title: title)
+    assert_equal publisher.id, map.owner_id
+    assert_equal :available, map.status
+    thumbnail = find("img[src^='/uploads/#{map.id}/thumb/']")
+    assert page.evaluate_async_script(<<~JS, thumbnail), 'Uploaded thumbnail could not be loaded'
+      const [image, done] = arguments;
+      image.decode().then(() => done(image.naturalWidth > 0), () => done(false));
+    JS
+    map
+  end
+
+  def click_map_position(pane, horizontal, vertical)
+    viewport = find("##{pane} .olMapViewport")
+    page.scroll_to(viewport, align: :center)
+    # Use the current viewport to locate each click. Selenium sends the mouse events.
+    x, y = page.evaluate_script(<<~JS, pane, horizontal, vertical)
+      (function(pane, horizontal, vertical) {
+        const point = new OpenLayers.LonLat(horizontal, vertical);
+        const map = window[pane];
+        const location = pane === 'to_map' ? lonLatToMercator(point) : point;
+        const pixel = map.getViewPortPxFromLonLat(location);
+        const size = map.getSize();
+        return [Math.round(pixel.x - size.w / 2), Math.round(pixel.y - size.h / 2)];
+      })(...arguments)
+    JS
+    viewport.click(x: x, y: y, offset: :center)
+  end
+
+  def assert_anonymous_mosaic_wms(capabilities_url, title)
+    capabilities = page.evaluate_async_script(<<~JS, capabilities_url)
+      const [url, done] = arguments;
+      fetch(url, { credentials: 'omit' }).then(async response => {
+        const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+        const layer = xml.querySelector('Capability > Layer > Layer');
+        done({
+          httpStatus: response.status,
+          version: xml.documentElement.getAttribute('version'),
+          layerName: layer && layer.querySelector('Name').textContent,
+          title: layer && layer.querySelector('Title').textContent
+        });
+      }).catch(error => done({ fetchError: String(error) }));
+    JS
+    assert_equal 200, capabilities['httpStatus'], capabilities.inspect
+    assert_equal '1.1.1', capabilities['version']
+    assert_equal title, capabilities['title']
+    assert capabilities['layerName'].present?
+
+    url = URI.parse(capabilities_url)
+    url.query = URI.encode_www_form(
+      SERVICE: 'WMS', REQUEST: 'GetMap', VERSION: capabilities['version'],
+      LAYERS: capabilities['layerName'], STYLES: '', SRS: 'EPSG:4326',
+      BBOX: '-76.509,42.439,-76.491,42.451', WIDTH: 256, HEIGHT: 256,
+      FORMAT: 'image/png', TRANSPARENT: 'TRUE'
+    )
+    assert_anonymous_raster(url.to_s)
+  end
 
   def upload_control_points
     Tempfile.create(['ithaca-points', '.csv']) do |file|
@@ -107,7 +209,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     end
   end
 
-  def assert_anonymous_tile(path)
+  def assert_anonymous_raster(path)
     result = page.evaluate_async_script(<<~JS, path)
       const [url, done] = arguments;
       fetch(url, { credentials: 'omit' }).then(async response => {

@@ -137,10 +137,12 @@ bundle exec rails test:system
 ```
 
 Install Chrome or Chromium and a matching ChromeDriver for the system suite.
-ChromeDriver must be on `PATH`. The browser test signs in, uploads a scan,
-imports control points, rectifies and publishes the map, and checks that its
-exported tile URL returns a usable raster without a login. For disposable Linux
-test containers that run Chrome as root, set `MAPWARPER_CHROME_NO_SANDBOX=1`.
+ChromeDriver must be on `PATH`. The browser suite covers CSV control-point
+import and placing points by clicking both map panes. It rectifies and publishes
+the map, checks its public tile, and adds the map to a mosaic. It then uses the
+mosaic's advertised WMS endpoint to request capabilities and render a raster
+without a login. For disposable Linux test containers that run Chrome as root,
+set `MAPWARPER_CHROME_NO_SANDBOX=1`.
 
 ## Configuration
 
