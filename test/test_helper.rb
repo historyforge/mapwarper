@@ -19,7 +19,8 @@ TILEINDEX_DIR = File.join(test_storage, 'tileindex')
 FileUtils.mkdir_p([SRC_MAPS_DIR, File.join(DST_MAPS_DIR, 'png'), TILEINDEX_DIR])
 FileUtils.cp(Dir[Rails.root.join('test/fixtures/data/*.tif')], SRC_MAPS_DIR)
 APP_CONFIG['import_maps_sftp_path'] = Rails.root.join('test/fixtures/data/imports/images').to_s
-Paperclip::Attachment.default_options[:path] = File.join(test_storage, 'uploads/:class/:id_partition/:style.:extension')
+TEST_PUBLIC_DIR = File.join(test_storage, 'public')
+Paperclip::Attachment.default_options[:path] = "#{TEST_PUBLIC_DIR}:url"
 
 Minitest.after_run { FileUtils.remove_entry(test_storage) }
 

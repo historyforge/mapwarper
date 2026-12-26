@@ -124,6 +124,24 @@ bundle exec ruby -Itest test/integration/map_rendering_test.rb
 Run the endpoint tests with the renderer running, a configured test database,
 and GDAL on PATH. GDAL is still required for rectification and tile indexes.
 
+## Running the Rails tests
+
+Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
+available on `PATH`. Start the renderer as described above before running the
+tests. Load the schema into the test database, then run both suites:
+
+```sh
+RAILS_ENV=test bundle exec rails db:schema:load
+bundle exec rails test
+bundle exec rails test:system
+```
+
+Install Chrome or Chromium and a matching ChromeDriver for the system suite.
+ChromeDriver must be on `PATH`. The browser test signs in, uploads a scan,
+imports control points, rectifies and publishes the map, and checks that its
+exported tile URL returns a usable raster without a login. For disposable Linux
+test containers that run Chrome as root, set `MAPWARPER_CHROME_NO_SANDBOX=1`.
+
 ## Configuration
 
 Create and configure the following files

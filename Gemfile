@@ -95,6 +95,8 @@ group :development do
 end
 
 group :test do
+  gem 'capybara', '~> 3.35.0'
+  gem 'selenium-webdriver', '~> 3.142'
   gem 'mocha'
   gem 'factory_girl_rails'
   gem 'webmock'
