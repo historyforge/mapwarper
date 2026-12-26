@@ -17,6 +17,7 @@ class ApiContractTest < ActionDispatch::IntegrationTest
     assert_equal 'maps.example.test', wms.host
     assert_equal "/maps/wms/#{map.id}", wms.path
     assert_equal "https://maps.example.test/maps/tile/#{map.id}/{z}/{x}/{y}.png", links.fetch('tiles')
+    assert_equal "/uploads/#{map.id}/thumb/100x70map.png", links.fetch('thumb')
   end
 
   test 'API token headers authenticate an administrator and enforce roles' do

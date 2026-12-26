@@ -11,7 +11,7 @@ namespace :warper do
 
     Map.all.each do |map|
       print '.'
-      if File.exists?(map.upload.path)
+      if File.exist?(map.upload.path)
         print '-'
         File.delete(map.upload.path)
         sleep(0.1)

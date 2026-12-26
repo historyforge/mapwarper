@@ -8,7 +8,7 @@ namespace :warper do
     break unless STDIN.gets.match(/^y$/i)
     puts
     Map.warped.each do |mapscan|
-      next unless File.exists? mapscan.warped_filename
+      next unless File.exist? mapscan.warped_filename
       puts mapscan.warped_filename
       begin
         mapscan.update_bbox

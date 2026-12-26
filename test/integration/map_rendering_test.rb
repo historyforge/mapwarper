@@ -14,7 +14,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   }.freeze
 
   setup do
-    WebMock.disable_net_connect!(allow: ->(uri) { uri.scheme == 'http' && uri.host == 'unix' && uri.path == '/render' })
+    WebMock.disable_net_connect!(allow: LOCAL_RENDER_REQUEST)
     @created_files = []
     @map = Map.create!(title: 'West sheet')
     east_map = Map.create!(title: 'East sheet')

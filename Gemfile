@@ -2,6 +2,8 @@ source 'https://rubygems.org'
 
 gem 'dotenv'
 gem 'excon', '>= 0.109.0', '< 2'
+gem 'json', '~> 2.0', require: false
+gem 'matrix', require: false
 
 # Bundle edge Rails instead: gem 'rails', github: 'rails/rails'
 gem 'rails', '~> 6.1.7'
@@ -24,7 +26,7 @@ gem 'jquery-ui-rails', '3.0.1'  #loads jquery ui v 1.9.2
 # Build JSON APIs with ease. Read more: https://github.com/rails/jbuilder
 gem 'jbuilder', '~> 2.0'
 # bundle exec rake doc:rails generates the API under doc/api.
-gem 'sdoc', '~> 0.4.0',          group: :doc
+gem 'sdoc', '~> 2.6.0',          group: :doc
 
 # Use ActiveModel has_secure_password
 # gem 'bcrypt', '~> 3.1.7'
@@ -52,8 +54,7 @@ gem 'hcaptcha'
 gem 'activerecord-postgis-adapter', '~> 7.1'
 
 gem 'acts-as-taggable-on' #, '~> 3.5.0'
-gem 'paperclip' #, '~> 5.3.0'
-gem 'acts_as_commentable'
+gem 'kt-paperclip', '~> 8.0.0', require: 'paperclip'
 gem 'will_paginate' #, '~> 3.0'
 gem 'spawnling', '~>2.1'
 

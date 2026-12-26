@@ -189,7 +189,7 @@ class Import < ActiveRecord::Base
   
   
   def delete_logfile
-    if log_filename && log_filename.include?(".log") && File.exists?("#{Rails.root}/log/imports/#{log_filename}")
+    if log_filename && log_filename.include?(".log") && File.exist?("#{Rails.root}/log/imports/#{log_filename}")
       File.delete("#{Rails.root}/log/imports/#{log_filename}")
     end
   end

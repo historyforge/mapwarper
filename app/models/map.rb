@@ -1,4 +1,5 @@
 require "open3"
+require "open-uri"
 require "tempfile"
 require "tmpdir"
 require "error_calculator"
@@ -32,7 +33,7 @@ class Map < ActiveRecord::Base
   validate :unique_filename, :on => :create
   
   acts_as_taggable
-  acts_as_commentable
+  has_many :comments, as: :commentable, dependent: :destroy
   acts_as_enum :map_type, [:index, :is_map, :not_map ]
   acts_as_enum :status, [:unloaded, :loading, :available, :warping, :warped, :published]
   acts_as_enum :mask_status, [:unmasked, :masking, :masked]
@@ -102,7 +103,7 @@ class Map < ActiveRecord::Base
   
   def do_download_remote_image
     begin
-      io = open(URI.parse(upload_url))
+      io = URI.parse(upload_url).open
       def io.original_filename
         filename =  base_uri.path.split('/').last
         
@@ -214,7 +215,7 @@ class Map < ActiveRecord::Base
       
       #now delete the original
       logger.debug "Deleting uploaded file, now it's a usable tif"
-      if File.exists?(self.upload.path)
+      if File.exist?(self.upload.path)
         logger.debug "deleted uploaded file"
         File.delete(self.upload.path)
       end
@@ -228,27 +229,27 @@ class Map < ActiveRecord::Base
   #paperclip plugin deletes the images when model is destroyed
   def delete_images
     logger.info "Deleting map images"
-    if File.exists?(temp_filename)
+    if File.exist?(temp_filename)
       logger.info "deleted temp"
       File.delete(temp_filename)
     end
-    if File.exists?(warped_filename)
+    if File.exist?(warped_filename)
       logger.info "Deleted Map warped"
       File.delete(warped_filename)
     end
-    if File.exists?(warped_overviews_filename)
+    if File.exist?(warped_overviews_filename)
       logger.info "Deleted external warped overviews file"
       File.delete(warped_overviews_filename)
     end
-    if File.exists?(warped_png_filename)
+    if File.exist?(warped_png_filename)
       logger.info "deleted warped png"
       File.delete(warped_png_filename)
     end
-    if File.exists?(unwarped_filename)
+    if File.exist?(unwarped_filename)
       logger.info "deleting unwarped"
       File.delete unwarped_filename
     end
-    if File.exists?(masked_src_filename)
+    if File.exist?(masked_src_filename)
       logger.info "deleting unwarped masked file"
       File.delete masked_src_filename
     end
@@ -362,7 +363,7 @@ class Map < ActiveRecord::Base
   end
 
   def warped_png
-    unless File.exists?(warped_png_filename)
+    unless File.exist?(warped_png_filename)
       convert_to_png
     end
     warped_png_filename
@@ -688,13 +689,13 @@ class Map < ActiveRecord::Base
 
   def delete_mask
     logger.info "delete mask"
-    if File.exists?(self.masking_file_gml)
+    if File.exist?(self.masking_file_gml)
       File.delete(self.masking_file_gml)
     end
-    if File.exists?(self.masking_file_gml+".ol")
+    if File.exist?(self.masking_file_gml+".ol")
       File.delete(self.masking_file_gml+".ol")
     end
-    if File.exists?(self.masking_file_gfs)
+    if File.exist?(self.masking_file_gfs)
       File.delete(self.masking_file_gfs)
     end
     
@@ -718,13 +719,13 @@ class Map < ActiveRecord::Base
   #GML format
   def save_mask_gml(features)
     require 'rexml/document'
-    if File.exists?(self.masking_file_gml)
+    if File.exist?(self.masking_file_gml)
       File.delete(self.masking_file_gml)
     end
-    if File.exists?(self.masking_file_gml+".ol")
+    if File.exist?(self.masking_file_gml+".ol")
       File.delete(self.masking_file_gml+".ol")
     end
-    if File.exists?(self.masking_file_gfs)
+    if File.exist?(self.masking_file_gfs)
       File.delete(self.masking_file_gfs)
     end
     origfile = File.new(self.masking_file_gml+".ol", "w+")

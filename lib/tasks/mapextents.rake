@@ -9,7 +9,7 @@ namespace :warper do
     puts
     Map.all.each do |mapscan|
       next if mapscan.bbox
-      next unless File.exists? mapscan.warped_filename
+      next unless File.exist? mapscan.warped_filename
       puts mapscan.warped_filename
       begin
         bbox = get_raster_extents mapscan.warped_filename

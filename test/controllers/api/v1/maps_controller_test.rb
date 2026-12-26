@@ -17,16 +17,16 @@ class MapsControllerTest < ActionController::TestCase
     
     def cleanup_images(map)
       FileUtils.rm_f(map.masked_src_filename)
-      if File.exists?(map.temp_filename)
+      if File.exist?(map.temp_filename)
         File.delete(map.temp_filename)
       end
-      if File.exists?(map.warped_filename)
+      if File.exist?(map.warped_filename)
         File.delete(map.warped_filename)
       end
-      if File.exists?(map.warped_png_filename)
+      if File.exist?(map.warped_png_filename)
         File.delete(map.warped_png_filename)
       end
-      if File.exists?(map.warped_png_filename+".aux.xml")
+      if File.exist?(map.warped_png_filename+".aux.xml")
         File.delete(map.warped_png_filename+".aux.xml")
       end
       
@@ -35,13 +35,13 @@ class MapsControllerTest < ActionController::TestCase
     def cleanup_gml(map)
       unless map.masking_file_gml == File.join(Rails.root, "/test/fixtures/data/", "test") + ".gml"
         
-        if File.exists?(map.masking_file_gml)
+        if File.exist?(map.masking_file_gml)
           File.delete(map.masking_file_gml)
         end
-        if File.exists?(map.masking_file_gml+".ol")
+        if File.exist?(map.masking_file_gml+".ol")
           File.delete(map.masking_file_gml+".ol")
         end
-        if File.exists?(map.masking_file_gfs)
+        if File.exist?(map.masking_file_gfs)
           File.delete(map.masking_file_gfs)
       end
       end
@@ -194,12 +194,12 @@ class MapsControllerTest < ActionController::TestCase
       test "save_mask" do
         test_gml = @warped_map.masking_file_gml
 
-        assert !File.exists?(test_gml)
+        assert !File.exist?(test_gml)
         output = '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>'
       
         post 'mask', format: :json, params: { :id => @warped_map.id, :output => output }
         assert_response :ok
-        assert File.exists?(test_gml)
+        assert File.exist?(test_gml)
       
         #cleanup
         cleanup_gml(@warped_map)
@@ -211,12 +211,12 @@ class MapsControllerTest < ActionController::TestCase
         output = '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>'
         post 'mask', format: :json, params: { :id => @warped_map.id, :output => output }
         assert_response :ok
-        assert File.exists?(test_gml)
+        assert File.exist?(test_gml)
       
         delete 'delete_mask', format: :json, params: { :id => @warped_map.id }
         assert_response :ok
       
-        assert !File.exists?(test_gml)
+        assert !File.exist?(test_gml)
       
         body = JSON.parse(response.body)
         assert_equal "unmasked", body["data"]["attributes"]["mask_status"] 
@@ -294,7 +294,7 @@ class MapsControllerTest < ActionController::TestCase
         assert_equal "masked", body["data"]["attributes"]["mask_status"] 
         assert_equal "warped", body["data"]["attributes"]["status"] 
       
-        #cleanup
+      ensure
         cleanup_images(@map)
         cleanup_gml(@map)
       end

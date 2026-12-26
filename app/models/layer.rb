@@ -3,7 +3,7 @@ class Layer < ActiveRecord::Base
   has_many :maps,:through => :layers_maps
   belongs_to :user
   
-  acts_as_commentable  
+  has_many :comments, as: :commentable, dependent: :destroy
   
   include PgSearch::Model
   multisearchable :against => [:name, :description]
@@ -173,14 +173,14 @@ class Layer < ActiveRecord::Base
 
   def delete_tileindex(custom_path=nil)
     tileindex = custom_path || tileindex_path
-    if File.exists?(tileindex)
+    if File.exist?(tileindex)
       basename = File.basename(tileindex, ".shp")
       basedir = File.dirname(tileindex)
       logger.info "deleting tileindex"
       File.delete(tileindex) #shp
       File.delete( File.join(basedir, (basename+ ".dbf") ) )
       File.delete( File.join(basedir, (basename+".shx") ) )
-      File.delete( File.join(basedir, (basename+".qix") ) ) if File.exists?( File.join(basedir, (basename+".qix") ))
+      File.delete( File.join(basedir, (basename+".qix") ) ) if File.exist?( File.join(basedir, (basename+".qix") ))
       result= true
     else
       result= false

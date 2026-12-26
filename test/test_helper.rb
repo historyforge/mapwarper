@@ -3,6 +3,9 @@ ENV['BASE_URL'] = 'maps.example.test'
 require File.expand_path('../../config/environment', __FILE__)
 require 'rails/test_help'
 require 'webmock/minitest'
+
+# WebMock represents the Excon Unix-socket request as an HTTP URI.
+LOCAL_RENDER_REQUEST = ->(uri) { uri.scheme == 'http' && uri.host == 'unix' && uri.path.match?(%r{\A/+render\z}) }
 #require "mocha/test_unit"
 require 'mocha/minitest'
 

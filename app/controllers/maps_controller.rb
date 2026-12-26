@@ -481,7 +481,7 @@ class MapsController < ApplicationController
     @selected_tab = 3
     @html_title = t('.title')+ @map.id.to_s
     @gml_exists = "false"
-    if File.exists?(@map.masking_file_gml+".ol")
+    if File.exist?(@map.masking_file_gml+".ol")
       @gml_exists = "true"
     end
     choose_layout_if_ajax

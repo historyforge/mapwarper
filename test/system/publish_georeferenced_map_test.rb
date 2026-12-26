@@ -21,7 +21,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
 
   setup do
     # The browser driver and the renderer are both real, local test dependencies.
-    WebMock.disable_net_connect!(allow_localhost: true, allow: ->(uri) { uri.host == 'unix' && uri.path == '/render' })
+    WebMock.disable_net_connect!(allow_localhost: true, allow: LOCAL_RENDER_REQUEST)
     @previous_forgery_protection = ActionController::Base.allow_forgery_protection
     ActionController::Base.allow_forgery_protection = true
   end

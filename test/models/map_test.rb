@@ -99,19 +99,19 @@ class MapTest < ActiveSupport::TestCase
   private 
   
   def delete_created_images(map)
-    if File.exists?(map.temp_filename)
+    if File.exist?(map.temp_filename)
       #puts "deleted temp #{map.temp_filename}"
       File.delete(map.temp_filename)
     end
-    if File.exists?(map.warped_filename)
+    if File.exist?(map.warped_filename)
       # puts "Deleted Map warped #{map.warped_filename}"
       File.delete(map.warped_filename)
     end
-    if File.exists?(map.warped_png_filename)
+    if File.exist?(map.warped_png_filename)
       #  puts "deleted warped png #{map.warped_png_filename}"
       File.delete(map.warped_png_filename)
     end
-    if File.exists?(map.warped_png_filename+".aux.xml")
+    if File.exist?(map.warped_png_filename+".aux.xml")
       # puts "deleted warped png #{map.warped_png_filename+".aux.xml"}"
       File.delete(map.warped_png_filename+".aux.xml")
     end

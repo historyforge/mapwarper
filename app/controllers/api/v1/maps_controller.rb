@@ -127,7 +127,7 @@ class Api::V1::MapsController < Api::V1::ApiController
   end
   
   def crop
-    unless  File.exists?(@map.masking_file_gml)
+    unless  File.exist?(@map.masking_file_gml)
       render :json => {:errors => [{:title => "Mask error", :detail => "Mask file not found"}]},:status => :unprocessable_entity
       return false
     end
