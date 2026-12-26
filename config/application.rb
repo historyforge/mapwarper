@@ -28,6 +28,9 @@ module Rails5Mapwarper
 
     config.filter_parameters += [:password, :password_confirmation]
 
+    # Audit records store decimal map coordinates in YAML.
+    config.active_record.yaml_column_permitted_classes = [Symbol, BigDecimal]
+
     config.api_only = false
     config.middleware.use Rack::MethodOverride
     config.middleware.use ActionDispatch::Cookies

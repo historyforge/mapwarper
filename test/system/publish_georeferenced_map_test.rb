@@ -139,6 +139,9 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     map = Map.find_by!(title: title)
     assert_equal publisher.id, map.owner_id
     assert_equal :available, map.status
+    audit = map.audits.find_by!(action: 'create')
+    assert_equal BigDecimal('42.445'), audit.audited_changes.fetch('metadata_lat')
+    assert_equal BigDecimal('-76.5'), audit.audited_changes.fetch('metadata_lon')
     thumbnail = find("img[src^='/uploads/#{map.id}/thumb/']")
     assert page.evaluate_async_script(<<~JS, thumbnail), 'Uploaded thumbnail could not be loaded'
       const [image, done] = arguments;

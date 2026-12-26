@@ -90,7 +90,7 @@ class UsersController < ApplicationController
 
   def update
     @user = User.find(current_user)
-    if @user.update_attributes(params[:user])
+    if @user.update(params[:user])
       flash[:notice] = t('.flash')
       redirect_to :action => 'show', :id => current_user
     else

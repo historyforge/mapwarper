@@ -36,7 +36,7 @@ class Api::V1::MapsController < Api::V1::ApiController
   def update
     update_params = map_params.extract!(:upload, :upload_url)
 
-    if @map.update_attributes(map_params)
+    if @map.update(map_params)
       render :json => @map
     else
       render :json => @map, :status => :unprocessable_entity, :serializer => ActiveModel::Serializer::ErrorSerializer 
@@ -246,15 +246,18 @@ class Api::V1::MapsController < Api::V1::ApiController
         ]
         bbox_polygon = GeoRuby::SimpleFeatures::Polygon.from_coordinates([bbox_poly_ary], -1).as_ewkt
         if params[:operation] == "within"
-          bbox_conditions = ["ST_Within(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
+          bbox_conditions = ["ST_Within(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
         else
-          bbox_conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
+          bbox_conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
         end
         
         if params[:operation] == "intersect"
-          sort_geo = "ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText('#{bbox_polygon}'))) ASC"
+          area_distance = Map.sanitize_sql_array(
+            ["ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText(?))) ASC", bbox_polygon]
+          )
+          sort_geo = Arel.sql(area_distance)
         else
-          sort_geo ="ST_Area(bbox_geom) DESC"
+          sort_geo = Arel.sql("ST_Area(bbox_geom) DESC")
         end
       end
       

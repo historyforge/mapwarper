@@ -36,7 +36,7 @@ class Api::V1::LayersController < Api::V1::ApiController
   end
 
   def update
-    if @layer.update_attributes(layer_params)
+    if @layer.update(layer_params)
       if params[:data][:map_ids]
         selected_maps = Map.find(params[:data][:map_ids])
         selected_maps.each {|map| @layer.maps << map}
@@ -161,15 +161,18 @@ def index
       ]
       bbox_polygon = GeoRuby::SimpleFeatures::Polygon.from_coordinates([bbox_poly_ary], -1).as_ewkt
       if params[:operation] == "within"
-        bbox_conditions = ["ST_Within(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
+        bbox_conditions = ["ST_Within(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
       else
-        bbox_conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
+        bbox_conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
       end
         
       if params[:operation] == "intersect"
-        sort_geo = "ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText('#{bbox_polygon}'))) ASC"
+        area_distance = Layer.sanitize_sql_array(
+          ["ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText(?))) ASC", bbox_polygon]
+        )
+        sort_geo = Arel.sql(area_distance)
       else
-        sort_geo ="ST_Area(bbox_geom) DESC"
+        sort_geo = Arel.sql("ST_Area(bbox_geom) DESC")
       end
     end
       

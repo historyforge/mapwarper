@@ -347,7 +347,7 @@ class LayersController < ApplicationController
     @layer = Layer.find(params[:id])
     @maps = current_user.maps
     @layer.maps = Map.find(params[:map_ids]) if params[:map_ids]
-    if @layer.update_attributes(layer_params)
+    if @layer.update(layer_params)
       @layer.update_layer
       @layer.update_counts
       flash.now[:notice] = t('.flash')
@@ -429,7 +429,7 @@ class LayersController < ApplicationController
   end
 
   def update_year
-    @layer.update_attributes(params[:layer].permit(:depicts_year))
+    @layer.update(params[:layer].permit(:depicts_year))
     render :json => {:message => t('.message') + @layer.depicts_year.to_s }
   end
 

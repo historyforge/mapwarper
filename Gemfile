@@ -4,7 +4,7 @@ gem 'dotenv'
 gem 'excon', '>= 0.109.0', '< 2'
 
 # Bundle edge Rails instead: gem 'rails', github: 'rails/rails'
-gem 'rails', '~> 5.2'
+gem 'rails', '~> 6.1.7'
 # Use sqlite3 as the database for Active Record
 #gem 'sqlite3'
 # Use SCSS for stylesheets
@@ -49,7 +49,7 @@ gem 'omniauth-rails_csrf_protection', '~> 0.1.2'
 gem 'pg' #, '~>0.21'
 gem 'hcaptcha'
 
-gem 'activerecord-postgis-adapter', '~>5'
+gem 'activerecord-postgis-adapter', '~> 7.1'
 
 gem 'acts-as-taggable-on' #, '~> 3.5.0'
 gem 'paperclip' #, '~> 5.3.0'
