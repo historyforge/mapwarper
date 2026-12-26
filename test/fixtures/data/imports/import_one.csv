@@ -1,2 +1,2 @@
-uuid,filename,title,description,date_depicted,source_uri,tags
+uuid,filename,title,description,date_depicted,source_uri,tag_list
 12304,100x70map.png,"old's Map","Description, with comma",1932,https://example.com/23,"old,maps,demo"
