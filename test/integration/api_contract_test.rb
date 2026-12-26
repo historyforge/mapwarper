@@ -81,7 +81,7 @@ class ApiContractTest < ActionDispatch::IntegrationTest
     assert_equal 200, client.response.status
     assert_equal token, JSON.parse(client.response.body).fetch('meta').fetch('auth_token')
 
-    client.delete '/api/v1/auth/sign_out.json', headers: new_headers
+    client.delete '/api/v1/auth/sign_out.json', params: { user_id: admin.id, user_token: token }, as: :json
     assert_equal 200, client.response.status
     refute_equal token, admin.reload.authentication_token
 
