@@ -773,12 +773,11 @@ class MapsController < ApplicationController
     wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
 
-    expires_in 1.hour, public: true
-
     cache_key = "map-#{params[:id]}-#{@map.updated_at.to_i}-#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
       generate_wms_image(wms_parameters)
     end
+    expires_in 1.hour, public: true
     send_data data, :type => content_type, :disposition => 'inline'
   end
 

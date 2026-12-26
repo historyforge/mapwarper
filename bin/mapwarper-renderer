@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+app_root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+socket=${MAPSCRIPT_SOCKET:-"$app_root/tmp/mapscript.sock"}
+workers=${MAPSCRIPT_WORKERS:-2}
+python=${MAPSCRIPT_PYTHON:-python3}
+
+exec "$python" -B -m gunicorn \
+    --chdir "$app_root/lib/mapserver" \
+    --bind "unix:$socket" \
+    --umask 0o077 \
+    --workers "$workers" \
+    --worker-class sync \
+    --threads 1 \
+    --backlog 16 \
+    --timeout 30 \
+    wsgi:application

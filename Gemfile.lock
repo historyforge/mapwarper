@@ -98,6 +98,7 @@ GEM
       devise (>= 2.1.0)
     dotenv (2.7.6)
     erubi (1.10.0)
+    excon (0.109.0)
     execjs (2.7.0)
     factory_girl (4.9.0)
       activesupport (>= 3.0.0)
@@ -348,6 +349,7 @@ DEPENDENCIES
   devise (>= 4.7.1)
   devise-encryptable
   dotenv
+  excon (>= 0.109.0, < 2)
   factory_girl_rails
   georuby
   hcaptcha

@@ -91,21 +91,38 @@ See ubuntu16_installnotes for context on the legacy installation.
 
 ### WMS and tile rendering
 
-Install Python 3 and MapServer's Python MapScript module (for example,
-`python3-mapscript` on supported Debian releases). The Rails process uses
-`python3` by default. Set `MAPSCRIPT_PYTHON` to the absolute path of the
-interpreter if the module is installed in a different Python environment.
-Verify that the chosen interpreter can load the module:
+Install Python 3, Gunicorn, and MapServer's Python MapScript module in the same
+Python environment. On Debian, the packages are `gunicorn` and
+`python3-mapscript`. The renderer also needs read access to the GeoTIFFs and
+mosaic tile indexes that Rails uses.
+
+Start the renderer alongside Rails under a process supervisor:
 
 ```sh
-python3 -c 'import mapscript; print(mapscript.msGetVersion())'
+mkdir -p tmp
+bin/mapwarper-renderer
 ```
 
-The renderer must be able to read the same GeoTIFFs and mosaic tile indexes as
-Rails. GDAL is still required for rectification and creating indexes. With the
-test database configured and GDAL on PATH, run
-`bundle exec ruby -Itest test/integration/map_rendering_test.rb` to exercise the
-Rails routes with real raster data.
+The launcher starts two single-request workers by default. Each worker imports
+MapScript once. Set `MAPSCRIPT_WORKERS` on the renderer to change the worker count,
+or set `MAPSCRIPT_PYTHON` there to select a different interpreter. A stuck render
+is limited by Gunicorn's 30-second worker timeout.
+
+Run Rails and the renderer under the same service account. They communicate
+only over a private Unix socket at `tmp/mapscript.sock`. To change the location,
+set `MAPSCRIPT_SOCKET` to the same absolute path in both processes. Its parent
+directory must already exist and be writable by the service account. The
+renderer accepts local raster paths from Rails, so keep the socket private.
+Rails serves the existing WMS and XYZ URLs and uses the renderer on cache
+misses.
+
+```sh
+curl --fail --unix-socket tmp/mapscript.sock http://localhost/health
+bundle exec ruby -Itest test/integration/map_rendering_test.rb
+```
+
+Run the endpoint tests with the renderer running, a configured test database,
+and GDAL on PATH. GDAL is still required for rectification and tile indexes.
 
 ## Configuration
 

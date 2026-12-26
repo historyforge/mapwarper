@@ -1,6 +1,7 @@
 require 'test_helper'
 require 'open3'
 require 'tempfile'
+require 'tmpdir'
 
 class MapRenderingTest < ActionDispatch::IntegrationTest
   WEST = [50, 100, 200].freeze
@@ -13,6 +14,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   }.freeze
 
   setup do
+    WebMock.disable_net_connect!(allow: ->(uri) { uri.scheme == 'http' && uri.host == 'unix' && uri.path == '/render' })
     @created_files = []
     @map = Map.create!(title: 'West sheet')
     east_map = Map.create!(title: 'East sheet')
@@ -36,6 +38,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
+    WebMock.disable_net_connect!
     FileUtils.rm_f(@created_files)
   end
 
@@ -85,6 +88,20 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
 
     get url, params: GET_MAP.merge('LAYERS' => "layer_#{@private_layer.id}")
     assert_match(/ServiceException/, response.body)
+  end
+
+  test 'an unavailable renderer returns a non-cacheable service error' do
+    previous_socket = ENV['MAPSCRIPT_SOCKET']
+    Dir.mktmpdir do |directory|
+      ENV['MAPSCRIPT_SOCKET'] = File.join(directory, 'missing.sock')
+
+      get "/mosaics/tile/#{@layer.id}/8/128/127"
+
+      assert_response :service_unavailable
+      assert_includes response.headers['Cache-Control'], 'no-store'
+    end
+  ensure
+    ENV['MAPSCRIPT_SOCKET'] = previous_socket
   end
 
   private

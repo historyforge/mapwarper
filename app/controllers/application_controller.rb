@@ -6,6 +6,8 @@ class ApplicationController < ActionController::Base
   before_action :configure_permitted_parameters, if: :devise_controller?
 
   before_action :set_locale
+
+  rescue_from MapScriptRenderer::Unavailable, with: :mapscript_unavailable
     
   def check_super_user_role
     check_role('super user')
@@ -25,6 +27,12 @@ class ApplicationController < ActionController::Base
 
 
   protected
+
+  def mapscript_unavailable(error)
+    logger.error(error.message)
+    response.headers['Cache-Control'] = 'no-store'
+    head :service_unavailable
+  end
 
   def configure_permitted_parameters
     devise_parameter_sanitizer.permit(:sign_up) do |u|

@@ -282,7 +282,7 @@ class LayersController < ApplicationController
     else
       respond_to do |format|
         format.html {render :layout => "layerdetail"}# show.html.erb
-        #format.json {render :json => @layer.to_json(:except => [:uuid, :parent_uuid, :description])}
+        format.json {render :json => @layer.to_json(:except => [:uuid, :parent_uuid, :description])}
         format.json {render :json => {:stat => "ok", :items => @layer}.to_json(:except => [:uuid, :parent_uuid, :description]), :callback => params[:callback] }
         format.xml {render :xml => @layer.to_xml(:except => [:uuid, :parent_uuid, :description])}
         format.kml {render :action => "show_kml", :layout => false}
@@ -490,8 +490,6 @@ class LayersController < ApplicationController
     wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
 
-    expires_in 1.hour, public: true
-
     cache_key = "layer-#{params[:id]}-#{@layer.updated_at.to_i}-#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
       result = MapScriptRenderer.render(
@@ -501,6 +499,7 @@ class LayersController < ApplicationController
       )
       [result.body, result.content_type]
     end
+    expires_in 1.hour, public: true
     send_data data, :type => content_type, :disposition => 'inline'
   end
 

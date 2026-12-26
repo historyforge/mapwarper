@@ -1,8 +1,9 @@
 require 'json'
-require 'open3'
+require 'excon'
 
 class MapScriptRenderer
   class Error < StandardError; end
+  class Unavailable < Error; end
 
   Result = Struct.new(:body, :content_type)
   OWS_PARAMETERS = %w[REQUEST VERSION TRANSPARENT TRANSPARENCY SERVICE SRS CRS WIDTH HEIGHT BBOX FORMAT LAYERS].freeze
@@ -18,21 +19,30 @@ class MapScriptRenderer
 
   def self.render(parameters:, online_resource:, rasters:)
     input = { parameters: parameters, online_resource: online_resource, rasters: rasters }
-    python = ENV.fetch('MAPSCRIPT_PYTHON', 'python3')
-    script = Rails.root.join('lib/mapserver/render.py').to_s
-    output, diagnostics, status = Open3.capture3(python, script, stdin_data: JSON.generate(input), binmode: true)
+    socket = ENV.fetch('MAPSCRIPT_SOCKET') { Rails.root.join('tmp', 'mapscript.sock').to_s }
+    response = Excon.post(
+      'unix:///',
+      socket: socket,
+      disable_proxy: true,
+      path: '/render',
+      headers: { 'Host' => 'localhost', 'Content-Type' => 'application/json' },
+      body: JSON.generate(input),
+      connect_timeout: 1,
+      write_timeout: 2,
+      read_timeout: 35
+    )
 
-    unless status.success?
-      raise Error, "Python MapScript failed (#{status}): #{diagnostics.strip}"
+    unless response.status == 200
+      raise Error, "MapScript returned HTTP #{response.status}"
     end
 
-    header, separator, body = output.partition("\n")
-    unless separator == "\n" && !body.empty? && !header.empty? && !header.match?(/[\r\0]/)
-      raise Error, 'Python MapScript returned an invalid response'
+    content_type = response.headers['Content-Type']
+    if content_type.to_s.empty? || response.body.empty?
+      raise Error, 'MapScript returned an invalid response'
     end
 
-    Result.new(body, header)
-  rescue Errno::ENOENT => error
-    raise Error, "Could not start Python MapScript: #{error.message}"
+    Result.new(response.body.b, content_type)
+  rescue Excon::Error::Socket, Excon::Error::Timeout => error
+    raise Unavailable, "MapScript is unavailable on #{socket}: #{error.message}"
   end
 end

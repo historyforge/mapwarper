@@ -1,9 +1,6 @@
-"""Render one private MapWarper OWS request using Python MapScript."""
+"""Render a MapWarper OWS request using Python MapScript."""
 
-import json
 from pathlib import Path
-import signal
-import sys
 
 import mapscript
 
@@ -54,10 +51,3 @@ def render(payload):
         return content_type, bytes(body)
     finally:
         mapscript.msIO_resetHandlers()
-
-
-if __name__ == "__main__":
-    # Bound a stalled native render without keeping a Rails thread waiting forever.
-    signal.alarm(30)
-    content_type, body = render(json.load(sys.stdin))
-    sys.stdout.buffer.write(content_type.encode("ascii") + b"\n" + body)
