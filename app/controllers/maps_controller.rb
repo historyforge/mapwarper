@@ -707,7 +707,8 @@ class MapsController < ApplicationController
       else
         params[:use_mask] = "true"
         rectify_main
-        msg = t('.masked_warped')
+        stat = "fail" if @fail
+        msg = @fail ? @notice_text : t('.masked_warped')
       end
     else
       stat = "fail"
@@ -716,7 +717,7 @@ class MapsController < ApplicationController
 
     respond_to do |format|
       format.json {render :json => {:stat => stat, :message => msg}.to_json , :callback => params[:callback]}
-      format.js { render :text => msg } if request.xhr?
+      format.js { render plain: msg } if request.xhr?
     end
   end
 
@@ -755,11 +756,11 @@ class MapsController < ApplicationController
     respond_to do |format|
       unless @too_few || @fail
         format.js 
-        format.html { render :text => @notice_text }
+        format.html { render plain: @notice_text }
         format.json { render :json=> {:stat => "ok", :message => @notice_text}.to_json, :callback => params[:callback] }
       else
         format.js
-        format.html { render :text => @notice_text }
+        format.html { render plain: @notice_text }
         format.json { render :json=> {:stat => "fail", :message => @notice_text}.to_json , :callback => params[:callback]}
       end
     end
@@ -872,11 +873,13 @@ class MapsController < ApplicationController
         um.save if um.valid?
       end
       
-      @output = @map.warp! resample_option, transform_option, use_mask #,masking_option
-      
-      @map.clear_cache
-
-      @notice_text = t('maps.rectify_main.rectified_success')
+      if @map.warp!(resample_option, transform_option, use_mask)
+        @map.clear_cache
+        @notice_text = t('maps.rectify_main.rectified_success')
+      else
+        @fail = true
+        @notice_text = t('maps.rectify_main.rectified_failure')
+      end
     end
   end
   

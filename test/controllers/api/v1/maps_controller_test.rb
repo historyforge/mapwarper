@@ -184,7 +184,7 @@ class MapsControllerTest < ActionController::TestCase
         #cleanup from test
         cleanup_images(@map)
       end
-    
+
       #          post   'mask'   => 'mask'
       #          delete 'mask'   => 'delete_mask'
       #          patch  'crop'   => 'crop'
@@ -326,6 +326,32 @@ class MapsControllerTest < ActionController::TestCase
         admin_sign_in
       end
           
+      test "failed GDAL rectification preserves the published raster and bounds" do
+        %i[gcp_1 gcp_2 gcp_3].each { |point| create(point, map: @map) }
+        patch :rectify, format: :json, params: { id: @map.id }
+        assert_response :ok
+        patch :publish, format: :json, params: { id: @map.id }
+        assert_response :ok
+        raster = File.binread(@map.warped_filename)
+        bounds = @map.reload.bbox
+        rectified_at = @map.rectified_at
+
+        @map.gcps.destroy_all
+        [10, 30, 50].each do |x|
+          @map.gcps.create!(x: x, y: 10, lon: -76.5 + x / 1000.0, lat: 42.4)
+        end
+        patch :rectify, format: :json, params: { id: @map.id, transform_options: 'p1' }
+
+        assert_response :unprocessable_entity
+        assert_equal 'Rectification failed', JSON.parse(response.body).fetch('errors').first.fetch('title')
+        assert_equal :published, @map.reload.status
+        assert_equal bounds, @map.bbox
+        assert_equal rectified_at, @map.rectified_at
+        assert_equal raster, File.binread(@map.warped_filename)
+      ensure
+        cleanup_images(@map)
+      end
+
       test "publish" do
         assert_equal :warped, @warped_map.status
         patch "publish", format: :json, params: { :id => @warped_map.id }
