@@ -1,6 +1,7 @@
 source 'https://rubygems.org'
 
 gem 'dotenv'
+gem 'csv'
 gem 'excon', '>= 0.109.0', '< 2'
 gem 'json', '~> 2.0', require: false
 gem 'matrix', require: false
