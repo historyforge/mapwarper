@@ -24,15 +24,48 @@ class MapTest < ActiveSupport::TestCase
     assert_equal 3, gcps_count
   end
   
-  test "can warp successfully" do
+  test "rectification persists the raster, geographic bounds, and bounds audit" do
     assert_equal :available, @map.status
-    assert_not File.exists?(@map.warped_filename)
-    resample_option = " -rn "
-    transform_option = ""
-    use_mask = false
-    @map.warp!(resample_option, transform_option, use_mask)
-    assert_equal :warped, @map.status
-    assert File.exists?(@map.warped_filename)
+    assert_not File.exist?(@map.warped_filename)
+
+    Map.with_auditing { @map.warp!('-rn', '', false) }
+
+    assert_equal :warped, @map.reload.status
+    assert File.file?(@map.warped_filename)
+    assert @map.rectified_at.present?
+    polygon = @map.bbox_geom
+    assert polygon, 'Rectification must persist its PostGIS bounds'
+    assert Map.where(id: @map.id).where('ST_IsValid(bbox_geom) AND ST_Area(bbox_geom) > 0').exists?
+    covered_points = @map.gcps.joins(:map).where(<<~SQL)
+      ST_Covers(maps.bbox_geom, ST_SetSRID(ST_MakePoint(gcps.lon, gcps.lat), ST_SRID(maps.bbox_geom)))
+    SQL
+    assert_equal 3, covered_points.count
+
+    audit = @map.audits.reorder(version: :desc).first!
+    assert_equal 'update', audit.action
+    assert_equal [nil, @map.bbox], audit.audited_changes.fetch('bbox')
+    previous_geometry, audited_geometry = audit.audited_changes.fetch('bbox_geom')
+    assert_nil previous_geometry
+    assert_equal polygon.as_text, audited_geometry.as_text
+  end
+
+  test "map and control point audits preserve decimal coordinates" do
+    latitude = BigDecimal('58.3801234567')
+    longitude = BigDecimal('26.7371234567')
+
+    Map.with_auditing { @map.update!(metadata_lat: latitude, metadata_lon: longitude) }
+    changes = @map.audits.find_by!(action: 'update').audited_changes
+    assert_equal [nil, latitude], changes.fetch('metadata_lat')
+    assert_equal [nil, longitude], changes.fetch('metadata_lon')
+    assert_equal [latitude, longitude], [@map.reload.metadata_lat, @map.metadata_lon]
+
+    point = Gcp.with_auditing do
+      @map.gcps.create!(x: 40, y: 25, lat: latitude, lon: longitude)
+    end
+    changes = point.audits.find_by!(action: 'create').audited_changes
+    assert_equal latitude, changes.fetch('lat')
+    assert_equal longitude, changes.fetch('lon')
+    assert_equal [latitude, longitude], [point.reload.lat, point.lon]
   end
   
   test "cannot have two maps with the same filename" do
