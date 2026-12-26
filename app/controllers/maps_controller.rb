@@ -678,26 +678,28 @@ class MapsController < ApplicationController
   end
 
   def mask_map
-    respond_to do | format |
-      if File.exists?(@map.masking_file_gml)
-        message = @map.mask!
-        format.html { render :text => message }
-        format.js { render :text => message} #if request.xhr?
-        format.json { render :json => {:stat =>"ok", :message => message}.to_json , :callback => params[:callback]}
-      else
-        message = t('.not_found')
-        format.html { render :text => message  }
-        format.js { render :text => message} #if request.xhr?
-        format.json { render :json => {:stat =>"fail", :message => message}.to_json , :callback => params[:callback]}
-      end
+    success = File.file?(@map.masking_file_gml) && @map.mask!
+    message = if success
+                t('.success')
+              elsif File.file?(@map.masking_file_gml)
+                t('.failed')
+              else
+                t('.not_found')
+              end
+    respond_to do |format|
+      format.html { render plain: message }
+      format.js { render plain: message }
+      format.json { render json: { stat: success ? "ok" : "fail", message: message }, callback: params[:callback] }
     end
   end
-  
+
   def save_mask_and_warp
     logger.debug "save mask and warp"
     @map.save_mask(params[:output])
-    unless @map.status == :warping
-      @map.mask!
+    if @map.status == :warping
+      stat = "fail"
+      msg = t('.masked_warp_failed')
+    elsif @map.mask!
       stat = "ok"
       if @map.gcps.hard.size.nil? || @map.gcps.hard.size < 3
         msg = t('.masked_needs_more_points')
@@ -709,7 +711,7 @@ class MapsController < ApplicationController
       end
     else
       stat = "fail"
-      msg = t('.masked_warp_failed')
+      msg = t('maps.mask_map.failed')
     end
 
     respond_to do |format|

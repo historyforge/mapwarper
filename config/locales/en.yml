@@ -760,6 +760,8 @@ en:
       flash: 'Map has changed. Map type: %{map_type}'
     mask_map:
       not_found: Mask file not found
+      success: Map cropped.
+      failed: GDAL could not crop the map.
     metadata:
       header: Metadata
     model:

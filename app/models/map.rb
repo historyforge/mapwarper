@@ -1,4 +1,5 @@
 require "open3"
+require "tempfile"
 require "error_calculator"
 require 'csv'
 include ErrorCalculator
@@ -600,58 +601,27 @@ class Map < ActiveRecord::Base
   end
 
   def mask!
-    require 'fileutils'
-    
-    self.mask_status = :masking
-    save!
-    format = self.mask_file_format
-    
-    if format == "gml"
-      return "no masking file found, have you created a clipping mask and saved it?"  if !File.exists?(masking_file_gml)
-      masking_file = self.masking_file_gml
-      layer = "features"
-    else
-      return "no masking file matching specified format found."
+    return false unless mask_file_format == "gml" && File.file?(masking_file_gml)
+
+    geojson = convert_mask_to_geojson
+    destination = masked_src_filename
+
+    Tempfile.create(['masked-', '.tif'], File.dirname(destination)) do |raster|
+      FileUtils.copy(unwarped_filename, raster.path)
+      command = ["#{GDAL_PATH}gdal_rasterize", "-i", "-b", "1", "-b", "2", "-b", "3",
+                 "-burn", "17", "-burn", "17", "-burn", "17", masking_file_gml, "-l", "features", raster.path]
+      stdout, stderr, status = Open3.capture3(*command)
+      unless status.success?
+        logger.error "gdal_rasterize failed for map #{id} (#{status}): #{stderr} #{stdout}"
+        return false
+      end
+
+      logger.warn stderr unless stderr.blank?
+      File.rename(raster.path, destination)
     end
 
-    self.mask_geojson = convert_mask_to_geojson
-    
-    masked_src_filename = self.masked_src_filename
-    if File.exists?(masked_src_filename)
-      #deleting old masked image
-      File.delete(masked_src_filename)
-    end
-    #copy over orig to a new unmasked file
-    FileUtils.copy(unwarped_filename, masked_src_filename)
-    
-    command = ["#{GDAL_PATH}gdal_rasterize", "-i", "-b", "1", "-b", "2", "-b", "3", "-burn", "17", "-burn", "17", "-burn", "17", masking_file, "-l", layer, masked_src_filename]
-    r_stdout, r_stderr = Open3.capture3( *command )
-    logger.info command
-    
-    r_out  = r_stdout
-    r_err = r_stderr
-    
-    #if there is an error, and it's not a warning about SRS
-    if !r_err.blank? #&& r_err.split[0] != "Warning"
-      #error, need to fail nicely
-      logger.error "ERROR gdal rasterize script: "+ r_err
-      logger.error "Output = " +r_out
-      r_out = "ERROR with gdal rasterise script: " + r_err + "<br /> You may want to try it again? <br />" + r_out
-    else
-      r_out = "Success! Map was cropped!"
-    end
-    
-    self.mask_status = :masked
-    save!
-    r_out
+    update!(mask_geojson: geojson, mask_status: :masked)
   end
-  
-  
-  
-  # FIXME -clear up this method - don't return the text, just raise execption if necessary
-  #
-  # gdal_rasterize -i -burn 17 -b 1 -b 2 -b 3 SSS.json -l OGRGeoJson orig.tif
-  # gdal_rasterize -burn 17 -b 1 -b 2 -b 3 SSS.gml -l features orig.tif
 
   #Main warp method
   def warp!(resample_option, transform_option, use_mask="false")
