@@ -44,9 +44,8 @@ class UserWarningTest < ActiveSupport::TestCase
     another_warning = FactoryGirl.build(:warning, :user => @user, :category => "foo", :status => "close", :note => "maps are great")
     assert another_warning.valid?
 
-    assert_nothing_raised ActiveRecord::RecordInvalid do
-      FactoryGirl.create(:warning, :user => @user, :category => "foo", :status => "close", :note => "maps are great")
-    end
+    another_warning.save!
+    assert another_warning.reload.persisted?
   end
 
 

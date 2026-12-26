@@ -25,13 +25,20 @@ class LayerTest < ActiveSupport::TestCase
     assert_equal 1, @layer.rectified_maps_count
   end
   
-  test "can create a tileindex" do
+  test "can create a tileindex for a warped map" do
     layer = FactoryGirl.create(:layer_with_warped_maps)
-    puts layer.tileindex_path
+    warped_filename = layer.maps.first.warped_filename
+    FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map_warped.tif'), warped_filename)
+
     assert_not File.exist?(layer.tileindex_path)
     layer.create_tileindex
+
     assert File.exist?(layer.tileindex_path)
-    layer.send(:delete_tileindex)
+    index_info, error, status = Open3.capture3('ogrinfo', '-al', '-ro', layer.tileindex_path)
+    assert status.success?, error
+    assert_includes index_info, warped_filename
+  ensure
+    layer.send(:delete_tileindex) if layer && File.exist?(layer.tileindex_path)
+    FileUtils.rm_f(warped_filename) if warped_filename
   end
-  
 end

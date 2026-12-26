@@ -1,36 +1,34 @@
 ENV['RAILS_ENV'] ||= 'test'
+ENV['BASE_URL'] = 'maps.example.test'
 require File.expand_path('../../config/environment', __FILE__)
 require 'rails/test_help'
 require 'webmock/minitest'
 #require "mocha/test_unit"
 require 'mocha/minitest'
 
-FileUtils.cp(Dir[File.join(Rails.root, "/test/fixtures/data/*.tif")].select {|f| test ?f, f}, File.join(Rails.root, "/test/fixtures/data/src/"))
+require 'tmpdir'
 
-Minitest.after_run do
-  FileUtils.rm(Dir.glob(File.join(Rails.root, "/test/fixtures/data/src/*")))
-  FileUtils.rm(Dir.glob(File.join(Rails.root, "/test/fixtures/data/tileindex/*")))
-end
+test_storage = Dir.mktmpdir('mapwarper-test-')
+Object.send(:remove_const, :SRC_MAPS_DIR)
+SRC_MAPS_DIR = File.join(test_storage, 'src')
+Object.send(:remove_const, :DST_MAPS_DIR)
+DST_MAPS_DIR = File.join(test_storage, 'dst')
+Object.send(:remove_const, :TILEINDEX_DIR)
+TILEINDEX_DIR = File.join(test_storage, 'tileindex')
+
+FileUtils.mkdir_p([SRC_MAPS_DIR, File.join(DST_MAPS_DIR, 'png'), TILEINDEX_DIR])
+FileUtils.cp(Dir[Rails.root.join('test/fixtures/data/*.tif')], SRC_MAPS_DIR)
+APP_CONFIG['import_maps_sftp_path'] = Rails.root.join('test/fixtures/data/imports/images').to_s
+Paperclip::Attachment.default_options[:path] = File.join(test_storage, 'uploads/:class/:id_partition/:style.:extension')
+
+Minitest.after_run { FileUtils.remove_entry(test_storage) }
 
 class ActiveSupport::TestCase
-  include FactoryGirl::Syntax::Methods 
-  # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
+  include FactoryGirl::Syntax::Methods
   fixtures :all
-  
+
   Map.auditing_enabled = false
   Gcp.auditing_enabled = false
-
-  Object.send(:remove_const, :SRC_MAPS_DIR)
-  Object.const_set("SRC_MAPS_DIR", File.join(Rails.root, "/test/fixtures/data/src/"))
-  Object.send(:remove_const, :DST_MAPS_DIR)
-  Object.const_set("DST_MAPS_DIR", File.join(Rails.root, "/test/fixtures/data/dst/"))
-  
-  Object.send(:remove_const, :TILEINDEX_DIR)
-  Object.const_set("TILEINDEX_DIR", File.join(Rails.root, "/test/fixtures/data/tileindex/"))
-
-  Paperclip::Attachment.default_options[:path] = "#{Rails.root}/test/test_files/:class/:id_partition/:style.:extension"
-  
-
 
   def admin_sign_in
     admin_user = FactoryGirl.create(:admin)

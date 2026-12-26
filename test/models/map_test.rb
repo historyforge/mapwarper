@@ -30,7 +30,7 @@ class MapTest < ActiveSupport::TestCase
     resample_option = " -rn "
     transform_option = ""
     use_mask = false
-    @map.warp!(transform_option, resample_option, use_mask)
+    @map.warp!(resample_option, transform_option, use_mask)
     assert_equal :warped, @map.status
     assert File.exists?(@map.warped_filename)
   end
@@ -42,8 +42,7 @@ class MapTest < ActiveSupport::TestCase
   end
 
   test "converts mask to geojson" do
-    test_gml = File.join(Rails.root, "/test/fixtures/data/test.gml")
-    Map.any_instance.stubs(:masking_file_gml).returns(test_gml)
+    FileUtils.cp(Rails.root.join('test/fixtures/data/test.gml'), @map.masking_file_gml)
     @map.mask!
 
     assert_not_nil @map.mask_geojson

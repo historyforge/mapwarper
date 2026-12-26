@@ -16,7 +16,7 @@ class ApiImportsControllerTest < ActionController::TestCase
   
     assert_difference('Import.count', 1) do
       import_one_file = fixture_file_upload("data/imports/import_one.csv", "text/csv")
-      post :create, 'data' => {'type' => "imports", "attributes"=>{:name => "new import", :metadata => import_one_file}}
+      post :create, params: { 'data' => {'type' => "imports", "attributes"=>{:name => "new import", :metadata => import_one_file}} }
 
     end
     assert_response :created
@@ -28,7 +28,7 @@ class ApiImportsControllerTest < ActionController::TestCase
   end
  
   test "udpate" do
-    patch :update, :id => @import.id, 'data' => {'type' => "imports", "attributes"=>{:name  => "changed name"}}
+    patch :update, params: { :id => @import.id, 'data' => {'type' => "imports", "attributes"=>{:name  => "changed name"}} }
     assert_response :ok
 
     body = JSON.parse(response.body)
@@ -38,7 +38,7 @@ class ApiImportsControllerTest < ActionController::TestCase
   
   test "show" do
 
-    get :show, :id => @import.id
+    get :show, params: { :id => @import.id }
     assert_response :ok
     
     body = JSON.parse(response.body)
@@ -56,7 +56,7 @@ class ApiImportsControllerTest < ActionController::TestCase
   
   test "start" do
     Import.any_instance.stubs(:import!).returns(true)
-    patch :start , :id => @import.id
+    patch :start, params: { :id => @import.id }
     assert_response :ok
     body = JSON.parse(response.body)
     assert_equal "running", body["data"]["attributes"]["status"]
@@ -64,7 +64,7 @@ class ApiImportsControllerTest < ActionController::TestCase
 
   test "delete" do
     assert_difference('Import.count', -1) do
-      delete :destroy, :id => @import.id
+      delete :destroy, params: { :id => @import.id }
     end
     assert_response :ok
   end
@@ -73,7 +73,7 @@ class ApiImportsControllerTest < ActionController::TestCase
     map = FactoryGirl.create(:basic_map)
     map2 = FactoryGirl.create(:unstubbed_map)
     @import.maps << [map, map2]
-    get :maps, :id => @import.id
+    get :maps, params: { :id => @import.id }
     assert_response :ok
     body = JSON.parse(response.body)
     assert_equal 2, body["data"].size

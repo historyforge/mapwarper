@@ -16,25 +16,25 @@ class ImportsControllerTest < ActionController::TestCase
   
     assert_difference('Import.count', 1) do
       import_one_file = fixture_file_upload("data/imports/import_one.csv", "text/csv")
-      post :create, import:{name: "new import", metadata: import_one_file}
+      post :create, params: { import:{name: "new import", metadata: import_one_file} }
 
     end
     assert_redirected_to import_path(Import.last)
     import = Import.last
-    assert "new import", import.name
-    assert 1, import.file_count
+    assert_equal "new import", import.name
+    assert_equal 1, import.file_count
   end
 
   test "udpate import" do
-    patch :update, {id: @import.id, import: {name:"changed name"}}
+    patch :update, params: {id: @import.id, import: {name:"changed name"}}
    
     assert_redirected_to @import
-    assert "changed name", @import.name    
+    assert_equal "changed name", @import.reload.name
   end
   
   test "show import" do
 
-    get :show, :id => @import.id
+    get :show, params: { :id => @import.id }
     assert_response :ok
     assert_select 'h2', 'Import: test import' 
   end
@@ -49,14 +49,14 @@ class ImportsControllerTest < ActionController::TestCase
   
   test "start import" do
     Import.any_instance.stubs(:import!).returns(true)
-    patch :start , :id => @import.id
+    patch :start, params: { :id => @import.id }
     assert_response :ok
     assert_select "h2", "Importing..."
   end
 
   test "delete import"  do
     assert_difference('Import.count', -1) do
-      delete :destroy, :id => @import.id
+      delete :destroy, params: { :id => @import.id }
     end
     assert_redirected_to imports_path
     assert_equal 'Import deleted!', flash[:notice]
@@ -66,7 +66,7 @@ class ImportsControllerTest < ActionController::TestCase
     map = FactoryGirl.create(:basic_map)
     map2 = FactoryGirl.create(:unstubbed_map)
     @import.maps << [map, map2]
-    get :maps, :id => @import.id
+    get :maps, params: { :id => @import.id }
     assert_response :ok
     
     assert_select "tr", 3  #two tr the thead row and the import
