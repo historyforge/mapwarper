@@ -39,10 +39,15 @@ class Layer < ActiveRecord::Base
   end
   
   def update_layer
-    create_tileindex
-    set_bounds
-    # Rails.cache.delete_matched "*/mosaics/tile/#{self.id}/*"
-    # Rails.cache.delete_matched "*/mosaics/wms/#{self.id}?*"
+    if maps.warped.empty?
+      delete_tileindex
+      update!(bbox: nil, bbox_geom: nil)
+    else
+      return false unless create_tileindex
+
+      set_bounds
+    end
+    touch
   end
 
   def update_counts
@@ -96,34 +101,18 @@ class Layer < ActiveRecord::Base
 
   # gdaltindex [-tileindex field_name] [-write_absolute_path] [-skip_different_projection] index_file [gdal_file]*
   def create_tileindex(custom_path=nil)
-    logger.info("create tileindex")
     tileindex = custom_path || tileindex_path
-    unless self.maps.warped.empty?
-      delete_tileindex(tileindex)
-      map_list = ""
-      #only make a tileindex if the maps are warped. 
-      self.maps.warped.each {|map| map_list += (map.warped_filename + " ")}
-      command = "gdaltindex -write_absolute_path #{tileindex} #{map_list}"
-      logger.info(command)
+    filenames = maps.warped.map(&:warped_filename)
+    return false if filenames.empty?
 
-      stdin, stdout, stderr = Open3::popen3(command)
-      out = stdout.readlines.to_s
-      err = stderr.readlines.to_s
-
-      if !err.match("ERROR 4: Unable to open #{tileindex}").nil? || err.size <= 0  #error saying "Unable to open spec/fixtures/maps/deleteme.shp" is actually okay!!
-        result= true
-      else
-        logger.error("ERROR with gdaltindex "+ err)
-        result= false
-      end
-    else
-      result= false
+    delete_tileindex(tileindex)
+    stdout, stderr, status = Open3.capture3("gdaltindex", "-write_absolute_path", tileindex, *filenames)
+    unless status.success? && File.file?(tileindex)
+      logger.error "gdaltindex failed for mosaic #{id} (#{status}): #{stderr} #{stdout}"
+      return false
     end
-    
-    result
+    true
   end
-
-
 
   def get_bounds
     if self.bbox.blank?

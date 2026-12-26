@@ -104,7 +104,85 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     ENV['MAPSCRIPT_SOCKET'] = previous_socket
   end
 
+  test 're-rectification refreshes cached map and mosaic renders in the same second' do
+    with_render_cache do |edit_time|
+      map_wms = "/maps/wms/#{@map.id}"
+      mosaic_wms = "/mosaics/wms/#{@layer.id}"
+      tile = "/maps/tile/#{@map.id}/8/127/127"
+      get map_wms, params: GET_MAP
+      assert_png_pixel(WEST, 64)
+      get mosaic_wms, params: GET_MAP
+      assert_png_pixel(WEST, 64)
+      get tile
+      assert_png_pixel(WEST, 128)
+
+      without_renderer do
+        get map_wms, params: GET_MAP
+        assert_png_pixel(WEST, 64)
+      end
+
+      [[0, 0, -2, 2], [32, 0, 0, 2], [0, 32, -2, -2], [32, 32, 0, -2]].each do |x, y, lon, lat|
+        @map.gcps.create!(x: x, y: y, lon: lon, lat: lat)
+      end
+      Time.stubs(:now).returns(edit_time)
+      assert @map.warp!('-rn', '', false)
+
+      get map_wms, params: GET_MAP
+      assert_png_pixel(ORIGINAL, 64)
+      get mosaic_wms, params: GET_MAP
+      assert_png_pixel(ORIGINAL, 64)
+      get tile
+      assert_png_pixel(ORIGINAL, 128)
+    end
+  end
+
+  test 'removing a sheet refreshes cached mosaic pixels in the same second' do
+    with_render_cache do |edit_time|
+      mosaic_wms = "/mosaics/wms/#{@layer.id}"
+      get mosaic_wms, params: GET_MAP
+      assert_png_pixel(WEST, 64)
+
+      Time.stubs(:now).returns(edit_time)
+      @layer.remove_map(@map.id)
+
+      get mosaic_wms, params: GET_MAP
+      assert_png_pixel([0], 64, bands: [4])
+      assert_png_pixel(EAST, 192)
+
+      assert_equal 1, @layer.maps.count
+      last_sheet = @layer.maps.first!
+      Time.stubs(:now).returns(edit_time + 0.2)
+      @layer.remove_map(last_sheet.id)
+
+      refute File.exist?(@layer.tileindex_path)
+      assert_nil @layer.reload.bbox_geom
+      get mosaic_wms, params: GET_MAP
+      refute_equal 'image/png', response.content_type
+    end
+  end
+
   private
+
+  def with_render_cache
+    Dir.mktmpdir do |directory|
+      Rails.stubs(:cache).returns(ActiveSupport::Cache::FileStore.new(directory))
+      cached_at = Time.utc(2025, 1, 1, 0, 0, 0, 100_000)
+      Time.stubs(:now).returns(cached_at)
+      @map.touch
+      @layer.touch
+      yield cached_at + 0.5
+    end
+  end
+
+  def without_renderer
+    previous_socket = ENV['MAPSCRIPT_SOCKET']
+    Dir.mktmpdir do |directory|
+      ENV['MAPSCRIPT_SOCKET'] = File.join(directory, 'missing.sock')
+      yield
+    end
+  ensure
+    ENV['MAPSCRIPT_SOCKET'] = previous_socket
+  end
 
   def write_raster(path, rgb, west, east)
     @created_files << path
@@ -119,7 +197,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def assert_png_pixel(rgb, x)
+  def assert_png_pixel(rgb, x, bands: [1, 2, 3])
     assert_response :success
     assert_equal 'image/png', response.content_type
     assert response.body.b.start_with?("\x89PNG\r\n\x1a\n".b)
@@ -128,7 +206,8 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       image.binmode
       image.write(response.body)
       image.flush
-      output = run_gdal('gdallocationinfo', '-valonly', '-b', '1', '-b', '2', '-b', '3',
+      band_options = bands.flat_map { |band| ['-b', band.to_s] }
+      output = run_gdal('gdallocationinfo', '-valonly', *band_options,
                         image.path, x.to_s, '128')
       assert_equal rgb, output.lines.map { |value| Integer(value) }
     end

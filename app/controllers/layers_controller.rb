@@ -490,7 +490,7 @@ class LayersController < ApplicationController
     wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
 
-    cache_key = "layer-#{params[:id]}-#{@layer.updated_at.to_i}-#{Digest::SHA1.hexdigest(params.to_s)}"
+    cache_key = "wms/#{@layer.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
       result = MapScriptRenderer.render(
         parameters: wms_parameters.merge('VERSION' => '1.1.1', 'STYLES' => '', 'LAYERS' => 'image'),

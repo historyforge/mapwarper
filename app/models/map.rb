@@ -1,4 +1,6 @@
 require "open3"
+require "tempfile"
+require "tmpdir"
 require "error_calculator"
 require 'csv'
 include ErrorCalculator
@@ -600,195 +602,90 @@ class Map < ActiveRecord::Base
   end
 
   def mask!
-    require 'fileutils'
-    
-    self.mask_status = :masking
-    save!
-    format = self.mask_file_format
-    
-    if format == "gml"
-      return "no masking file found, have you created a clipping mask and saved it?"  if !File.exists?(masking_file_gml)
-      masking_file = self.masking_file_gml
-      layer = "features"
-    else
-      return "no masking file matching specified format found."
+    return false unless mask_file_format == "gml" && File.file?(masking_file_gml)
+
+    geojson = convert_mask_to_geojson
+    destination = masked_src_filename
+
+    Tempfile.create(['masked-', '.tif'], File.dirname(destination)) do |raster|
+      FileUtils.copy(unwarped_filename, raster.path)
+      command = ["#{GDAL_PATH}gdal_rasterize", "-i", "-b", "1", "-b", "2", "-b", "3",
+                 "-burn", "17", "-burn", "17", "-burn", "17", masking_file_gml, "-l", "features", raster.path]
+      stdout, stderr, status = Open3.capture3(*command)
+      unless status.success?
+        logger.error "gdal_rasterize failed for map #{id} (#{status}): #{stderr} #{stdout}"
+        return false
+      end
+
+      logger.warn stderr unless stderr.blank?
+      File.rename(raster.path, destination)
     end
 
-    self.mask_geojson = convert_mask_to_geojson
-    
-    masked_src_filename = self.masked_src_filename
-    if File.exists?(masked_src_filename)
-      #deleting old masked image
-      File.delete(masked_src_filename)
-    end
-    #copy over orig to a new unmasked file
-    FileUtils.copy(unwarped_filename, masked_src_filename)
-    
-    command = ["#{GDAL_PATH}gdal_rasterize", "-i", "-b", "1", "-b", "2", "-b", "3", "-burn", "17", "-burn", "17", "-burn", "17", masking_file, "-l", layer, masked_src_filename]
-    r_stdout, r_stderr = Open3.capture3( *command )
-    logger.info command
-    
-    r_out  = r_stdout
-    r_err = r_stderr
-    
-    #if there is an error, and it's not a warning about SRS
-    if !r_err.blank? #&& r_err.split[0] != "Warning"
-      #error, need to fail nicely
-      logger.error "ERROR gdal rasterize script: "+ r_err
-      logger.error "Output = " +r_out
-      r_out = "ERROR with gdal rasterise script: " + r_err + "<br /> You may want to try it again? <br />" + r_out
-    else
-      r_out = "Success! Map was cropped!"
-    end
-    
-    self.mask_status = :masked
-    save!
-    r_out
+    update!(mask_geojson: geojson, mask_status: :masked)
   end
-  
-  
-  
-  # FIXME -clear up this method - don't return the text, just raise execption if necessary
-  #
-  # gdal_rasterize -i -burn 17 -b 1 -b 2 -b 3 SSS.json -l OGRGeoJson orig.tif
-  # gdal_rasterize -burn 17 -b 1 -b 2 -b 3 SSS.gml -l features orig.tif
 
-  #Main warp method
   def warp!(resample_option, transform_option, use_mask="false")
-    prior_status = self.status
-    #self.status = :warping
-    save!
-    
-    gcp_array = self.gcps.hard
-    
-    gdal_gcp_array = []
-    gcp_array.each do |gcp|
-      gdal_gcp_array << gcp.gdal_array
-    end
-    gdal_gcp_array.flatten!
+    gdal_points = gcps.hard.flat_map(&:gdal_array)
+    use_cropped_source = use_mask == "true" && mask_status == :masked
+    source = use_cropped_source ? masked_src_filename : unwarped_filename
+    mask_options = use_cropped_source ? ["-srcnodata", "17 17 17"] : []
+    memory_options = APP_CONFIG["gdal_memory_limit"].present? ? ["-wm", APP_CONFIG["gdal_memory_limit"]] : []
+    destination = warped_filename
 
-    mask_options_array = []
-    if use_mask == "true" && self.mask_status == :masked
-      src_filename = self.masked_src_filename
-      mask_options_array = ["-srcnodata", "17 17 17"]
+    Dir.mktmpdir('rectify-', File.dirname(destination)) do |directory|
+      vrt = File.join(directory, 'source.vrt')
+      raster = File.join(directory, 'rectified.tif')
+      return false unless run_rectification_step("#{GDAL_PATH}gdal_translate", "-a_srs", "EPSG:4326",
+                                                 "-of", "VRT", source, vrt, *gdal_points)
+      return false unless run_rectification_step("#{GDAL_PATH}gdalwarp", *memory_options,
+                                                 *transform_option.split, *resample_option.split,
+                                                 "-dstalpha", *mask_options, "-dstnodata", "none",
+                                                 "-s_srs", "EPSG:4326", vrt, raster,
+                                                 "-co", "TILED=YES", "-co", "COMPRESS=JPEG")
+      return false unless run_rectification_step("#{GDAL_PATH}gdaladdo", "-r", "average", raster, "2", "4", "8", "16", "32", "64")
 
-      self.mask_geojson = convert_mask_to_geojson  if self.mask_geojson.blank?
-    else
-      src_filename = self.unwarped_filename
-    end
-    
-    dest_filename = self.warped_filename
-    temp_filename = self.temp_filename
-    
-    #delete existing temp images @map.delete_images
-    if File.exists?(dest_filename)
-      #logger.info "deleted warped file ahead of making new one"
-      File.delete(dest_filename)
-    end
-    
-    logger.info "gdal translate"
-   
-    command = ["#{GDAL_PATH}gdal_translate", "-a_srs", "EPSG:4326", "-of", "VRT", src_filename, "#{temp_filename}.vrt", gdal_gcp_array].flatten
-    logger.info command
-    t_stdout, t_stderr = Open3.capture3( *command )
-        
-    t_out  = t_stdout
-    t_err = t_stderr
-    
-    if !t_err.blank?
-      logger.error "ERROR gdal translate script: "+ t_err
-      logger.error "Output = " +t_out
-      t_out = "ERROR with gdal translate script: " + t_err + "<br /> You may want to try it again? <br />" + t_out
-    else
-      t_out = "Okay, translate command ran fine! <div id = 'scriptout'>" + t_out + "</div>"
-    end
-    trans_output = t_out
-     
-    memory_limit = APP_CONFIG["gdal_memory_limit"].blank? ? [] : ["-wm",  APP_CONFIG['gdal_memory_limit'] ]
-
-    command = ["#{GDAL_PATH}gdalwarp", memory_limit, transform_option.strip.split, resample_option.strip, "-dstalpha", mask_options_array, "-dstnodata", "none", "-s_srs", "EPSG:4326", "#{temp_filename}.vrt", dest_filename, "-co", "TILED=YES", "-co", "COMPRESS=JPEG"].reject(&:empty?).flatten
-    logger.info command
-   
-    w_stdout, w_stderr = Open3.capture3( *command )
-    
-    w_out = w_stdout
-    w_err = w_stderr
-    if !w_err.blank?
-      logger.error "Error gdal warp script" + w_err
-      logger.error "output = "+w_out
-      w_out = "error with gdal warp: "+ w_err +"<br /> try it again?<br />"+ w_out
-    else
-      w_out = "Okay, warp command ran fine! <div id='scriptout'>" + w_out +"</div>"
-    end
-    warp_output = w_out
-    
-    # gdaladdo
-    command = ["#{GDAL_PATH}gdaladdo", "-r", "average", dest_filename, "2", "4", "8", "16", "32", "64" ]
-    o_stdout, o_stderr = Open3.capture3( *command )
-    logger.info command
-    
-    o_out = o_stdout
-    o_err = o_stderr
-    if !o_err.blank? 
-      logger.error "Error gdal overview script" + o_err
-      logger.error "output = "+o_out
-      o_out = "error with gdal overview: "+ o_err +"<br /> try it again?<br />"+ o_out
-    else
-      o_out = "Okay, overview command ran fine! <div id='scriptout'>" + o_out +"</div>"
-    end
-    overview_output = o_out
-    
-    if File.exists?(temp_filename + '.vrt')
-      logger.info "deleted temp vrt file"
-      File.delete(temp_filename + '.vrt')
-    end
-    
-    # don't care too much if overviews threw a random warning
-    if w_err.size <= 0 and t_err.size <= 0
-      if prior_status == :published
-        self.status = :published
-      else
-        self.status = :warped
+      assign_raster_bounds(raster)
+      self.mask_geojson = convert_mask_to_geojson if use_cropped_source && mask_geojson.blank?
+      self.status = :warped unless published?
+      self.rectified_at = Time.current
+      transaction do
+        save!
+        File.rename(raster, destination)
       end
-     # Spawnling.new do
-     #  convert_to_png
-     # end
-      self.touch(:rectified_at)
-    else
-      self.status = :available
     end
-    save!
+
     update_layers
-    update_bbox
-    output = "Step 1: Translate: "+ trans_output + "<br />Step 2: Warp: " + warp_output + \
-      "Step 3: Add overviews:" + overview_output
+    true
   end
-  
+
   def update_bbox
-    
-    if File.exists? self.warped_filename
-      logger.info "updating bbox..."
-      begin
-        extents = get_raster_extents self.warped_filename
-        self.bbox = extents.join ","
-        logger.debug "SAVING BBOX GEOM"
-        poly_array = [
-          [ extents[0], extents[1] ],
-          [ extents[2], extents[1] ],
-          [ extents[2], extents[3] ],
-          [ extents[0], extents[3] ],
-          [ extents[0], extents[1] ]
-        ]
+    return unless File.file?(warped_filename)
 
-        self.bbox_geom = GeoRuby::SimpleFeatures::Polygon.from_coordinates([poly_array]).as_wkt
-
-        save
-      rescue Exception => e
-        logger.debug e.inspect
-      end
-    end
+    assign_raster_bounds(warped_filename)
+    save!
   end
-  
+
+  private def run_rectification_step(*command)
+    stdout, stderr, status = Open3.capture3(*command)
+    if status.success?
+      logger.warn stderr unless stderr.blank?
+    else
+      logger.error "#{command.first} failed for map #{id} (#{status}): #{stderr} #{stdout}"
+    end
+    status.success?
+  end
+
+  private def assign_raster_bounds(filename)
+    west, south, east, north = get_raster_extents(filename)
+    unless west < east && south < north
+      raise "GDAL did not report usable bounds for map #{id}: #{filename}"
+    end
+
+    self.bbox = [west, south, east, north].join(',')
+    corners = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+    self.bbox_geom = GeoRuby::SimpleFeatures::Polygon.from_coordinates([corners]).as_wkt
+  end
+
   def delete_mask
     logger.info "delete mask"
     if File.exists?(self.masking_file_gml)

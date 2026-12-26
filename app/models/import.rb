@@ -40,44 +40,31 @@ class Import < ActiveRecord::Base
 
   
   def prepare_run
-    self.update_attribute(:status, :running)
-    self.update_attribute(:log_filename, logfile)
+    update!(status: :running, log_filename: logfile)
   end
-  
-  def finish_import(options)
-    self.status = :finished
-    self.finished_at = Time.now
-    self.save
-    save_maps_to_layers unless self.maps.empty? || self.save_layer == false || self.layer_ids.empty?
-    log_info "Finished import #{Time.now}"
+
+  def finish_import
+    save_maps_to_layers unless save_layer == false
+    log_info "Finished import #{Time.current}"
+    update!(status: :finished, finished_at: Time.current)
   end
-  
-  def import!(options={})
-    options = {:async => false}.merge(options)
-    
-    async = options[:async]
-    if valid? && file_count > 0
-      prepare_run unless async
-      log_info "Stared import #{Time.now}"
-      begin
-        import_maps
-        finish_import(options)
-      rescue => e
-        log_error "Error with import #{e.inspect}"
-        log_error e.backtrace
-        
-        self.status = :failed
-        self.save
-      end
-      
+
+  def import!(options = {})
+    prepare_run unless options[:async]
+    log_info "Started import #{Time.current}"
+    begin
+      import_maps
+      finish_import
+    rescue StandardError => error
+      log_error "Error with import #{error.inspect}"
+      log_error error.backtrace
+      update!(status: :failed, finished_at: nil)
     end
-    
-    self.status
+    status
   end
-  
+
   def import_maps
-    data = open(self.metadata.path)
-    map_data = CSV.parse(data, :headers => true, :header_converters => :symbol, :col_sep => "," , :quote_char => '"', :liberal_parsing => true)
+    map_data = CSV.read(metadata.path, headers: true, header_converters: :symbol, liberal_parsing: true)
     map_data.by_row!
     map_data.each do  | map_row |
       uuid = map_row[:uuid]
@@ -85,13 +72,16 @@ class Import < ActiveRecord::Base
         map = Map.find_by_unique_id(uuid)
         map.import_id = self.id
         log_info "Map already exists. Adding it to the import" + map.inspect
-        map.save
+        map.save!
         next
       end
       filename = map_row[:filename]
-      file_base =  APP_CONFIG['import_maps_sftp_path']+"/"+filename
-      next if Dir.glob(file_base).empty?
-      upload_filename = Dir.glob(file_base).first
+      raise ArgumentError, "Import row #{uuid.inspect} is missing a source filename" if filename.blank?
+
+      upload_filename = File.join(APP_CONFIG.fetch('import_maps_sftp_path'), filename)
+      unless File.file?(upload_filename)
+        raise ArgumentError, "Source scan not found for import row #{uuid.inspect}: #{filename}"
+      end
      
       published_date = map_row[:published_date]
       issue_year = map_row[:issue_year] 
@@ -151,36 +141,27 @@ class Import < ActiveRecord::Base
         public: true
       } 
       map = Map.new(map)
-      map.upload = File.new(upload_filename)
+      map.import_id = id
+      map.owner = user
+      map.users << user
 
-      map.import_id = self.id
-      map.owner = self.user
-      map.users << self.user
-      if map.save
-        log_info "Saved new Map" + map.inspect
-        Import.increment_counter(:imported_count, self.id)
-      else
-        log_info "Didn't save new Map" + map.inspect
-        log_info "Errors" + map.errors.messages.inspect
+      File.open(upload_filename, 'rb') do |scan|
+        map.upload = scan
+        map.save!
       end
+      log_info "Saved new map #{map.id} from #{filename}"
+      Import.increment_counter(:imported_count, id)
     end
-
   end
 
   def save_maps_to_layers
-    log_info "Saving maps to layers"
-    ids = self.layer_ids.split(",")
-    layers = Layer.find(ids)
-    layers.each do | layer |
-      log_info "adding maps to layer"
-      maps_to_add = self.maps.select{ |map| !layer.maps.include?(map)}
-      layer.maps << maps_to_add
-      save
+    layers.each do |layer|
+      layer.maps << (maps.to_a - layer.maps.to_a)
+      layer.update_counts
+      raise "Could not rebuild mosaic #{layer.id} after import #{id}" unless layer.update_layer
     end
-    log_info "finished saving maps to layers"
   end
 
-  
   #counts number of files in the directory 
   def dir_file_count
     directory = APP_CONFIG['import_maps_sftp_path']

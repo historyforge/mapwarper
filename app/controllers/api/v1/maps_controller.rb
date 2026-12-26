@@ -100,11 +100,13 @@ class Api::V1::MapsController < Api::V1::ApiController
       return false
     end
      
-    @map.warp! transform_option, resample_option, use_mask
-    
-    @map.clear_cache
-    
-    render :json => @map
+    if @map.warp!(resample_option, transform_option, use_mask)
+      @map.clear_cache
+      render json: @map
+    else
+      render json: { errors: [{ title: "Rectification failed", detail: "GDAL could not rectify the map." }] },
+             status: :unprocessable_entity
+    end
   end
 
   #post saves the mask

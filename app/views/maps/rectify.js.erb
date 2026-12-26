@@ -1,5 +1,5 @@
 gcp_notice('<%=@notice_text %>');
-<% unless @too_few  %>
+<% unless @too_few || @fail  %>
 show_warped_map(); 
 <% end  %>
 closeBigModalDialog();

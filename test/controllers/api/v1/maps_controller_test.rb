@@ -16,6 +16,7 @@ class MapsControllerTest < ActionController::TestCase
   class SingleMapTest < MapsControllerTest
     
     def cleanup_images(map)
+      FileUtils.rm_f(map.masked_src_filename)
       if File.exists?(map.temp_filename)
         File.delete(map.temp_filename)
       end
@@ -184,7 +185,7 @@ class MapsControllerTest < ActionController::TestCase
         #cleanup from test
         cleanup_images(@map)
       end
-    
+
       #          post   'mask'   => 'mask'
       #          delete 'mask'   => 'delete_mask'
       #          patch  'crop'   => 'crop'
@@ -223,18 +224,60 @@ class MapsControllerTest < ActionController::TestCase
       end
      
     
-      #clip (apply mask)
-      test "clip_mask" do
-        FileUtils.cp(Rails.root.join('test/fixtures/data/test.gml'), @warped_map.masking_file_gml)
-
-        patch 'crop', format: :json, params: { :id =>@warped_map.id }
-        
+      test "cropping keeps pixels inside the mask and burns the outside" do
+        post :mask, format: :json, params: { id: @map.id, output: rectangular_mask }
         assert_response :ok
-            
-        body = JSON.parse(response.body)
-        assert_equal "masked", body["data"]["attributes"]["mask_status"] 
+        inside = raster_pixel(@map.unwarped_filename, 50, 35)
+        outside = raster_pixel(@map.unwarped_filename, 4, 4)
+        refute_equal [17, 17, 17], outside
+
+        patch :crop, format: :json, params: { id: @map.id }
+
+        assert_response :ok
+        assert_equal "masked", JSON.parse(response.body).dig("data", "attributes", "mask_status")
+        assert_equal :masked, @map.reload.mask_status
+        assert_equal inside, raster_pixel(@map.masked_src_filename, 50, 35)
+        assert_equal [17, 17, 17], raster_pixel(@map.masked_src_filename, 4, 4)
+        assert_equal outside, raster_pixel(@map.unwarped_filename, 4, 4)
+      ensure
+        cleanup_gml(@map)
+        FileUtils.rm_f(@map.masked_src_filename)
       end
-    
+
+      test "a failed GDAL crop is reported and leaves no masked raster" do
+        refute File.exist?(@map.masked_src_filename)
+        post :mask, format: :json, params: { id: @map.id, output: rectangular_mask.sub('feature:features', 'feature:other').sub('/feature:features', '/feature:other') }
+        assert_response :ok
+
+        patch :crop, format: :json, params: { id: @map.id }
+
+        assert_response :unprocessable_entity
+        assert_equal "Mask error", JSON.parse(response.body).fetch("errors").first.fetch("title")
+        assert_equal :unmasked, @map.reload.mask_status
+        refute File.exist?(@map.masked_src_filename)
+      ensure
+        cleanup_gml(@map)
+        FileUtils.rm_f(@map.masked_src_filename)
+      end
+
+      def rectangular_mask
+        <<~GML
+          <wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs" xmlns:gml="http://www.opengis.net/gml" xmlns:feature="http://mapserver.gis.umn.edu/mapserver">
+            <gml:featureMember><feature:features><feature:geometry>
+              <gml:Polygon><gml:outerBoundaryIs><gml:LinearRing>
+                <gml:coordinates decimal="." cs="," ts=" ">20,15 80,15 80,55 20,55 20,15</gml:coordinates>
+              </gml:LinearRing></gml:outerBoundaryIs></gml:Polygon>
+            </feature:geometry></feature:features></gml:featureMember>
+          </wfs:FeatureCollection>
+        GML
+      end
+
+      def raster_pixel(filename, x, y)
+        stdout, stderr, status = Open3.capture3('gdallocationinfo', '-valonly', '-b', '1', '-b', '2', '-b', '3', filename, x.to_s, y.to_s)
+        assert status.success?, stderr
+        stdout.lines.map { |value| Integer(value) }
+      end
+
       #clip and rectify apply and warp
       test "mask_crop_rectify" do      
         FactoryGirl.create(:gcp_1, :map => @map)
@@ -285,6 +328,32 @@ class MapsControllerTest < ActionController::TestCase
         admin_sign_in
       end
           
+      test "failed GDAL rectification preserves the published raster and bounds" do
+        %i[gcp_1 gcp_2 gcp_3].each { |point| create(point, map: @map) }
+        patch :rectify, format: :json, params: { id: @map.id }
+        assert_response :ok
+        patch :publish, format: :json, params: { id: @map.id }
+        assert_response :ok
+        raster = File.binread(@map.warped_filename)
+        bounds = @map.reload.bbox
+        rectified_at = @map.rectified_at
+
+        @map.gcps.destroy_all
+        [10, 30, 50].each do |x|
+          @map.gcps.create!(x: x, y: 10, lon: -76.5 + x / 1000.0, lat: 42.4)
+        end
+        patch :rectify, format: :json, params: { id: @map.id, transform_options: 'p1' }
+
+        assert_response :unprocessable_entity
+        assert_equal 'Rectification failed', JSON.parse(response.body).fetch('errors').first.fetch('title')
+        assert_equal :published, @map.reload.status
+        assert_equal bounds, @map.bbox
+        assert_equal rectified_at, @map.rectified_at
+        assert_equal raster, File.binread(@map.warped_filename)
+      ensure
+        cleanup_images(@map)
+      end
+
       test "publish" do
         assert_equal :warped, @warped_map.status
         patch "publish", format: :json, params: { :id => @warped_map.id }
