@@ -1,6 +1,7 @@
 class Api::V1::ApiController < ActionController::API
   include ActionController::Serialization
-  acts_as_token_authentication_handler_for User, :fallback => :none
+  include ApiTokenAuthentication
+  before_action :authenticate_user_from_token
   before_action :check_protocol
   
   def check_administrator_role

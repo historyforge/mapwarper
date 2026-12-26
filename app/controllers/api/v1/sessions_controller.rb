@@ -1,6 +1,7 @@
 class Api::V1::SessionsController < Devise::SessionsController
   include ActionController::Serialization
-  acts_as_token_authentication_handler_for User, :fallback => :none, :except => [:create, :new]
+  include ApiTokenAuthentication
+  before_action :authenticate_user_from_token, except: [:create, :new]
   skip_before_action :verify_authenticity_token
   skip_before_action :verify_signed_out_user, :only => [:destroy]
 

@@ -6,7 +6,7 @@ class User < ActiveRecord::Base
     :recoverable, :rememberable, :trackable, :validatable,
     :omniauthable, :omniauth_providers => [ :osm, :facebook, :github]
 
-  acts_as_token_authenticatable
+  before_save :ensure_authentication_token
 
   has_many :permissions
   has_many :roles, :through => :permissions
@@ -26,6 +26,19 @@ class User < ActiveRecord::Base
     
   after_destroy :delete_maps
    
+  def ensure_authentication_token
+    return if authentication_token.present?
+
+    loop do
+      token = Devise.friendly_token
+      unless User.unscoped.exists?(authentication_token: token)
+        self.authentication_token = token
+        break
+      end
+    end
+  end
+  private :ensure_authentication_token
+
   def has_role?(name)
     self.roles.find_by_name(name) ? true : false
   end

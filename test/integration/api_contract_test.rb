@@ -53,6 +53,42 @@ class ApiContractTest < ActionDispatch::IntegrationTest
     assert_equal 401, invalid_session.response.status
   end
 
+  test 'token query parameters authenticate for one request' do
+    admin = create(:admin)
+    get '/api/v1/users.json', params: { user_id: admin.id, user_token: admin.authentication_token }
+    assert_response :success
+
+    get '/api/v1/users.json'
+    assert_response :unauthorized
+  end
+
+  test 'API sign-in and sign-out rotate the token' do
+    admin = create(:admin)
+    old_headers = token_headers(admin)
+
+    post '/api/v1/auth/sign_in.json', params: { user: { email: admin.email, password: 'password' } }, as: :json
+    assert_response :success
+    token = JSON.parse(response.body).fetch('meta').fetch('auth_token')
+    assert_equal admin.reload.authentication_token, token
+    refute_equal old_headers.fetch('X-User-Token'), token
+
+    client = open_session
+    client.get '/api/v1/users.json', headers: old_headers
+    assert_equal 401, client.response.status
+
+    new_headers = token_headers(admin)
+    client.get '/api/v1/auth/validate_token.json', headers: new_headers
+    assert_equal 200, client.response.status
+    assert_equal token, JSON.parse(client.response.body).fetch('meta').fetch('auth_token')
+
+    client.delete '/api/v1/auth/sign_out.json', headers: new_headers
+    assert_equal 200, client.response.status
+    refute_equal token, admin.reload.authentication_token
+
+    client.get '/api/v1/users.json', headers: new_headers
+    assert_equal 401, client.response.status
+  end
+
   private
 
   def token_headers(user)

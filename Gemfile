@@ -6,7 +6,7 @@ gem 'json', '~> 2.0', require: false
 gem 'matrix', require: false
 
 # Bundle edge Rails instead: gem 'rails', github: 'rails/rails'
-gem 'rails', '~> 7.2.4'
+gem 'rails', '~> 8.1.4'
 # Use sqlite3 as the database for Active Record
 #gem 'sqlite3'
 # Use SCSS for stylesheets
@@ -51,7 +51,7 @@ gem 'omniauth-rails_csrf_protection', '~> 0.1.2'
 gem 'pg' #, '~>0.21'
 gem 'hcaptcha'
 
-gem 'activerecord-postgis-adapter', '~> 10.0'
+gem 'activerecord-postgis-adapter', '~> 11.1.0'
 
 gem 'acts-as-taggable-on' #, '~> 3.5.0'
 gem 'kt-paperclip', '~> 8.0.0', require: 'paperclip'
@@ -66,7 +66,7 @@ gem "audited", "~> 5.8"
 gem 'georuby'
 
 # gem 'actionpack-action_caching' #, github: 'timwaters/actionpack-action_caching', branch: 'feature/take_format_from_request'
-gem 'redis-rails', '~> 5'
+gem 'redis', '~> 5.0'
 
 gem "rails-i18n"
 
@@ -74,7 +74,6 @@ gem 'pg_search'
 
 # gem 'rails-api'
 gem 'active_model_serializers' #, github: 'rails-api/active_model_serializers', tag: 'v0.10.5'
-gem 'simple_token_authentication', '~> 1.0'
 gem 'rack-cors', :require => 'rack/cors'
 gem 'redcarpet'
 
