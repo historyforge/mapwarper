@@ -1,0 +1,8 @@
+---
+map_id: 1
+x: 10.0
+y: 10.0
+lat: !ruby/object:BigDecimal 18:0.4246e2
+lon: !ruby/object:BigDecimal 18:-0.7652e2
+soft: false
+name:

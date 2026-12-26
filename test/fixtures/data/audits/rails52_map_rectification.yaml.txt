@@ -1,0 +1,46 @@
+---
+status:
+- 2
+- 4
+bbox:
+-
+- "-76.525,42.4237387,-76.4752494,42.466"
+bbox_geom:
+-
+- !ruby/object:RGeo::Cartesian::PolygonImpl
+  factory: !ruby/object:RGeo::Cartesian::Factory
+    has_z_coordinate: false
+    has_m_coordinate: false
+    srid: 0
+    lenient_assertions: false
+    buffer_resolution: 1
+    wkt_generator:
+      tag_format: wkt11
+      emit_ewkt_srid:
+      square_brackets: false
+      convert_case: upper
+    wkb_generator:
+      type_format: wkb11
+      emit_ewkb_srid: false
+      hex_format: false
+      little_endian: false
+    wkt_parser:
+      support_ewkt: false
+      support_wkt12: false
+      strict_wkt11: false
+      ignore_extra_tokens: false
+      default_srid:
+    wkb_parser:
+      support_ewkb: false
+      support_wkb12: false
+      ignore_extra_bytes: false
+      default_srid:
+  wkt: Polygon ((-76.525 42.4237387, -76.4752494 42.4237387, -76.4752494 42.466, -76.525
+    42.466, -76.525 42.4237387))
+rectified_at:
+-
+- !ruby/object:ActiveSupport::TimeWithZone
+  utc: &1 2025-02-03 04:05:06.000000000 Z
+  zone: !ruby/object:ActiveSupport::TimeZone
+    name: Etc/UTC
+  time: *1
