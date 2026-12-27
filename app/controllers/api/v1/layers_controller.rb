@@ -151,29 +151,10 @@ def index
       logger.debug "arg error with bbox, setting extent to defaults"
       #TODO send back error message here instead of defaults
     end
-    if extents 
-      bbox_poly_ary = [
-        [ extents[0], extents[1] ],
-        [ extents[2], extents[1] ],
-        [ extents[2], extents[3] ],
-        [ extents[0], extents[3] ],
-        [ extents[0], extents[1] ]
-      ]
-      bbox_polygon = GeoRuby::SimpleFeatures::Polygon.from_coordinates([bbox_poly_ary], -1).as_ewkt
-      if params[:operation] == "within"
-        bbox_conditions = ["ST_Within(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
-      else
-        bbox_conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText(?))", bbox_polygon]
-      end
-        
-      if params[:operation] == "intersect"
-        area_distance = Layer.sanitize_sql_array(
-          ["ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText(?))) ASC", bbox_polygon]
-        )
-        sort_geo = Arel.sql(area_distance)
-      else
-        sort_geo = Arel.sql("ST_Area(bbox_geom) DESC")
-      end
+    if extents
+      search = BoundsSearch.new(extents, params[:operation])
+      bbox_conditions = search.condition
+      sort_geo = search.order
     end
       
   end

@@ -40,6 +40,7 @@ class LayerTest < ActiveSupport::TestCase
 
     layer.set_bounds
     assert layer.reload.bbox_geom, 'The mosaic must persist a PostGIS extent'
+    assert_equal 4326, layer.bbox_geom.srid
     assert Layer.where(id: layer.id).where('ST_IsValid(bbox_geom) AND ST_Area(bbox_geom) > 0').exists?
     assert_equal 4, layer.bbox.split(',').size
     layer.bbox.split(',').zip([26.6456393, 58.3415076, 26.8259949, 58.4058083]).each do |actual, expected|

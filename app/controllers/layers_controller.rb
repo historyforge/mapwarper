@@ -86,42 +86,10 @@ class LayersController < ApplicationController
       end
     end
     @bbox = extents.join(',')
-    if extents
-      bbox_poly_ary = [
-        [ extents[0], extents[1] ],
-        [ extents[2], extents[1] ],
-        [ extents[2], extents[3] ],
-        [ extents[0], extents[3] ],
-        [ extents[0], extents[1] ]
-      ]
-
-      bbox_polygon = GeoRuby::SimpleFeatures::Polygon.from_coordinates([bbox_poly_ary]).as_wkt
-      if params[:operation] == "within"
-        conditions = ["ST_Within(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
-      else
-        conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
-      end
-
-    else
-      conditions = nil
-    end
-    
-    
-    if params[:sort_order] && params[:sort_order] == "desc"
-      sort_nulls = " NULLS LAST"
-    else
-      sort_nulls = " NULLS FIRST"
-    end
     @operation = params[:operation]
-    
-    if @operation == "intersect"
-      sort_geo = "ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText('#{bbox_polygon}'))) ASC,  "
-    else
-      sort_geo ="ST_Area(bbox_geom) DESC ,"
-    end
+    search = BoundsSearch.new(extents, @operation)
 
-    @year_min = Map.minimum(:issue_year) - 1
-    @year_max = Map.maximum(:issue_year) + 1
+    @year_min, @year_max = Map.geosearch_year_bounds
 
     year_conditions = nil
     if params[:from] && params[:to] && !(@year_min == params[:from].to_i && @year_max == params[:to].to_i)
@@ -132,9 +100,8 @@ class LayersController < ApplicationController
       :page => params[:page],
       :per_page => 20
     }
-    order_params = sort_geo + sort_clause + sort_nulls
     @layers = Layer.select("bbox, name, updated_at, id, maps_count, rectified_maps_count,
-                       depicts_year").visible.with_maps.where(conditions).where(year_conditions).paginate(paginate_params)
+                       depicts_year").visible.with_maps.where(search.condition).where(year_conditions).paginate(paginate_params)
 
     @jsonlayers = @layers.to_json
     respond_to do |format|

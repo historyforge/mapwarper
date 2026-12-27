@@ -413,6 +413,13 @@ class Map < ActiveRecord::Base
   #############################################
   
   
+  def self.geosearch_year_bounds
+    first_year, last_year = pick(Arel.sql("MIN(issue_year)"), Arel.sql("MAX(issue_year)"))
+    return [1500, Time.current.year] if first_year.nil?
+
+    [first_year - 1, last_year + 1]
+  end
+
   def depicts_year
     issue_year ||  self.layers.with_year.collect(&:depicts_year).compact.first
   end

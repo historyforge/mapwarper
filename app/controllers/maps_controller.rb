@@ -298,46 +298,11 @@ class MapsController < ApplicationController
     end
     @bbox = extents.join(',')
 
-    if extents
-      bbox_poly_ary = [
-        [ extents[0], extents[1] ],
-        [ extents[2], extents[1] ],
-        [ extents[2], extents[3] ],
-        [ extents[0], extents[3] ],
-        [ extents[0], extents[1] ]
-      ]
+    @operation = params[:operation]
+    search = BoundsSearch.new(extents, @operation)
+    sort_nulls = params[:sort_order] == "desc" ? " NULLS LAST" : " NULLS FIRST"
 
-      bbox_polygon = GeoRuby::SimpleFeatures::Polygon.from_coordinates([bbox_poly_ary]).as_wkt
-      if params[:operation] == "within"
-        conditions = ["ST_Within(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
-      else
-        conditions = ["ST_Intersects(bbox_geom, ST_GeomFromText('#{bbox_polygon}'))"]
-      end
-
-    else
-      conditions = nil
-    end
-
-
-    if params[:sort_order] && params[:sort_order] == "desc"
-      sort_nulls = " NULLS LAST"
-    else
-      sort_nulls = " NULLS FIRST"
-    end
-
-
-      @operation = params[:operation]
-
-    if @operation == "intersect"
-      sort_geo = "ABS(ST_Area(bbox_geom) - ST_Area(ST_GeomFromText('#{bbox_polygon}'))) ASC,  "
-    else
-      sort_geo ="ST_Area(bbox_geom) DESC ,"
-    end
-
-    @year_min = Map.minimum(:issue_year).to_i - 1 
-    @year_max = Map.maximum(:issue_year).to_i + 1
-    @year_min = 1500 if @year_min == -1
-    @year_max = Time.now.year if @year_max == 1
+    @year_min, @year_max = Map.geosearch_year_bounds
 
     year_conditions = nil
     if params[:from] && params[:to] && !(@year_min == params[:from].to_i && @year_max == params[:to].to_i)
@@ -350,9 +315,10 @@ class MapsController < ApplicationController
       :page => params[:page],
       :per_page => 20
     }
-    order_params = sort_geo + sort_clause + sort_nulls
-    @maps = Map.select("bbox, title, description, updated_at, id, date_depicted, issue_year, status").warped.where(conditions).where(year_conditions).where(status_conditions).order(order_params).paginate(paginate_params)
-    @jsonmaps = @maps.to_json # (:only => [:bbox, :title, :id, :nypl_digital_id])
+    @maps = Map.select("bbox, title, description, updated_at, id, date_depicted, issue_year, status, cached_tag_list").warped
+               .where(search.condition).where(year_conditions).where(status_conditions)
+               .order(search.order, sort_clause + sort_nulls).paginate(paginate_params)
+    @jsonmaps = @maps.to_json(except: :cached_tag_list)
     respond_to do |format|
       format.html{ render :layout =>'application' }
       
@@ -361,7 +327,7 @@ class MapsController < ApplicationController
         :per_page => @maps.per_page,
         :total_entries => @maps.total_entries,
         :total_pages => @maps.total_pages,
-        :items => @maps.to_a}.to_json(:methods => :depicts_year) , :callback => params[:callback]}
+        :items => @maps.as_json(except: :cached_tag_list, methods: :depicts_year)}.to_json , :callback => params[:callback]}
     end
   end
   

@@ -11,7 +11,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 20190228170210) do
+ActiveRecord::Schema.define(version: 20261226230000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
@@ -147,7 +147,7 @@ ActiveRecord::Schema.define(version: 20190228170210) do
     t.integer  "rectified_maps_count",                                         default: 0
     t.boolean  "is_visible",                                                   default: true
     t.string   "source_uri"
-    t.geometry "bbox_geom",            limit: {:srid=>0, :type=>"st_polygon"}
+    t.geometry "bbox_geom",            limit: {:srid=>4326, :type=>"st_polygon"}
   end
 
   add_index "layers", ["bbox_geom"], name: "index_layers_on_bbox_geom", using: :gist
@@ -188,7 +188,7 @@ ActiveRecord::Schema.define(version: 20190228170210) do
     t.string   "cached_tag_list"
     t.integer  "map_type",                                                                                 default: 1
     t.string   "source_uri"
-    t.geometry "bbox_geom",              limit: {:srid=>0, :type=>"st_polygon"}
+    t.geometry "bbox_geom",              limit: {:srid=>4326, :type=>"st_polygon"}
     t.decimal  "rough_lat",                                                      precision: 15, scale: 10
     t.decimal  "rough_lon",                                                      precision: 15, scale: 10
     t.geometry "rough_centroid",         limit: {:srid=>0, :type=>"st_point"}

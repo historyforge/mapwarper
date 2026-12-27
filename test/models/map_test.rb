@@ -35,6 +35,7 @@ class MapTest < ActiveSupport::TestCase
     assert @map.rectified_at.present?
     polygon = @map.bbox_geom
     assert polygon, 'Rectification must persist its PostGIS bounds'
+    assert_equal 4326, polygon.srid
     assert Map.where(id: @map.id).where('ST_IsValid(bbox_geom) AND ST_Area(bbox_geom) > 0').exists?
     covered_points = @map.gcps.joins(:map).where(<<~SQL)
       ST_Covers(maps.bbox_geom, ST_SetSRID(ST_MakePoint(gcps.lon, gcps.lat), ST_SRID(maps.bbox_geom)))
