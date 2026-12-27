@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `0c788ec` on local `master`, December 27, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `7ead057` on local `master`, December 27, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -8,7 +8,6 @@ Review through `0c788ec` on local `master`, December 27, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| Transformation-specific point requirements | The web and API controllers check only for three hard control points. Second-order polynomial warps need at least six and third-order warps need ten. GDAL rejects insufficient inputs, but the user gets a generic failure. See map 2557 below. |
 | 1,655 missing mosaic index errors across eight mosaics | Three were empty of rectified sheets at inspection. Five hidden census mosaics had a rectified member each. Check the restored indexes and membership history before attributing every error to empty mosaics. See the repair list below. |
 | 1,111 truncated WMS URLs | They end at `srs=EPSG` and match the beginning of KML imagery links. The client responsible remains unknown. Check referrers and user agents if these recur after rollout. |
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
@@ -39,6 +38,8 @@ Comparing the log timestamps for each map with its GDAL commands and audited sta
 * **486 errors on Schdy County 1930 EDs Rotterdam (2557)** occurred on September 12 between 12:15:13 and 12:15:59 Eastern. The deployed code deleted the prior TIFF before running GDAL. Two third-order attempts with five control points failed. The first attempt changed the map from warped to available. A second-order attempt with six points started at 12:17:48 and restored warped status at 12:18:10. The error timestamps measure requests, not the exact duration of file absence.
 
 On master, `b8fa884` stages the replacement on the destination filesystem and renames it over the live TIFF only after successful processing. `81c147c` adds overview verification. This protects the file path during re-rectification. It does not make the file, database and mosaic index one atomic unit.
+
+[Request regressions](test/integration/rectification_points_test.rb) cover the five-point Rotterdam failure, an existing TIFF, soft points, all five methods at and below their minimum, and combined crop and rectification. [Chrome](test/system/publish_georeferenced_map_test.rb) checks the third-order shortfall with four points and a successful switch to automatic. [Model tests](test/models/map_test.rb) verify that an insufficient count stops the warp before launching GDAL. Sufficient but geometrically unsuitable points still follow the GDAL failure path.
 
 Two temporary local probes used a synthetic raster and real GDAL and MapServer. The five-point failures preserved the previous file byte for byte and map WMS, mosaic WMS and XYZ served its pixels. A six-point second-order replacement succeeded. A separate successful warp returned the old pixels at three processing checkpoints and new pixels after replacement. These probes did not load-test concurrent writers.
 
@@ -72,6 +73,7 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 | Failed conversion could mark an upload available and lose the original | Verify source TIFF and overviews, reject failed downloads, retain failed uploads privately and defer deletion until commit. Request tests preserve metadata-only creation as unloaded. | `1ddae35` |
 | Binary JPEG comments could break raster inspection | Read structured band information. Import tests cover non-UTF-8 metadata. | `05c5fe6` |
 | Failed masks could appear successful | Report crop failure and preserve existing output. Verify interior and exterior pixels with GDAL. | `c56ad60` |
+| Web and API rectification accepted too few points for higher polynomial orders | Validate the exact hard points passed to GDAL. Require 3 for automatic, first-order and thin plate spline, 6 for second-order and 10 for third-order. Report the shortfall in the UI and API (422). A completed mask remains saved when the warp is rejected. | `7ead057` |
 | Failed rewarping could damage published imagery | Preserve the prior TIFF, bounds, timestamp and publication state. Tested with collinear control points. | `b8fa884` |
 | Rectification could publish unreadable reduced-resolution imagery | Verify overview reads before publication. Rebuilt both affected files locally and checked all six levels and identical full-resolution pixels. | `81c147c` |
 | Batch imports lost depicted years or failed on a fresh checkout | Correct the CSV field and provide the import log directory. Test persisted metadata and raster creation. | `595730f` |
@@ -118,5 +120,7 @@ The empty KML cases were **Schenectady County Beers 1866 Schenectady** (254), **
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+For the control-point fix, 186 regular tests (1,480 assertions) and three Chromium tests (146 assertions) passed locally. A separate run of 16 model and request tests (101 assertions) included the additional pre-GDAL check added after the full run started. All three runs had zero failures, errors or skips.
 
 At the feature-flag checkpoint, 177 regular tests and three Chromium tests passed locally. After the final sorting and OAuth changes, 19 focused tests passed with seed 65355. These are overlapping runs. No production application rollout, live OAuth provider test or Google Earth test is implied.
