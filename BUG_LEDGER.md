@@ -8,7 +8,6 @@ Review through `7ead057` on local `master`, December 27, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| 1,111 truncated WMS URLs | They end at `srs=EPSG` and match the beginning of KML imagery links. The client responsible remains unknown. Check referrers and user agents if these recur after rollout. |
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
 | 58,933 routing errors, 754 missing records, 76 unknown formats and four failed CSRF checks | No confirmed first-party defect in these totals. Group by path, method, referring page and client before changing routes or validation. Prioritize broken links from MapWarper or a live Forge. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
@@ -28,6 +27,14 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 1,111 truncated WMS requests
+
+All came from 76 addresses in [Meta’s network](https://bgp.he.net/net/57.141.0.0/16). Of the requests, 1,107 came from `57.141.20.0/24` and four from `57.141.0.0/24`. The two matching requests retained in the shorter Nginx history both identified themselves as `meta-externalagent/1.1` and supplied no referrer. Both targeted **Schenectady Miller Atlas 1905** (374) on December 20. The Rails archive establishes network origin for the full set but does not identify the specific agent on every request.
+
+All 874 map and 237 mosaic requests matched the deployed regional KML builders’ GetMap URL up to `srs=EPSG`. For each request, the same network had previously requested regional KML with `DBOX` for the same resource. In 357 cases that happened within ten seconds, and in 938 within an hour. The network-level pairing spans 582 maps and 108 mosaics. It does not prove an individual crawler followed a specific link.
+
+The likely explanation is URL extraction stopping at the colon in `EPSG:4326`. The incoming requests already lacked the projection number, dimensions and bounding box. The shared KML builder in `f60aabc` encodes the colon and changes the parameter order. Check for recurrence after deployment. No additional projection support is indicated.
 
 ### The 1,655 mosaic shapefile errors
 
