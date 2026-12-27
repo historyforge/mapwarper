@@ -1,7 +1,9 @@
 require 'test_helper'
+require 'support/overview_short_write'
 
 
 class MapTest < ActiveSupport::TestCase
+  include OverviewShortWrite
  
   setup do
     @map = FactoryBot.create(:available_map)
@@ -51,6 +53,20 @@ class MapTest < ActiveSupport::TestCase
     assert_equal polygon.num_interior_rings, audited_geometry.num_interior_rings
     assert_equal polygon.exterior_ring.points.map { |point| [point.x, point.y] },
                  audited_geometry.exterior_ring.points.map { |point| [point.x, point.y] }
+  end
+
+  test 'rectification rejects truncated overviews even when gdaladdo exits successfully' do
+    assert @map.warp!('-rn', '', false)
+    @map.update!(status: :published)
+    original = File.binread(@map.warped_filename)
+    before = @map.reload.attributes.slice('status', 'rectified_at', 'bbox', 'updated_at')
+
+    with_overview_short_write do
+      refute @map.warp!('-rn', '', false)
+    end
+
+    assert_equal original, File.binread(@map.warped_filename)
+    assert_equal before, @map.reload.attributes.slice(*before.keys)
   end
 
   test "map and control point audits preserve decimal coordinates" do

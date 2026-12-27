@@ -562,7 +562,12 @@ class Map < ActiveRecord::Base
                                                  "-dstalpha", *mask_options, "-dstnodata", "none",
                                                  "-s_srs", "EPSG:4326", vrt, raster,
                                                  "-co", "TILED=YES", "-co", "COMPRESS=JPEG")
-      return false unless run_rectification_step("#{GDAL_PATH}gdaladdo", "-r", "average", raster, "2", "4", "8", "16", "32", "64")
+      begin
+        RectifiedTiff.new(raster).build_overviews!
+      rescue RectifiedTiff::Error => error
+        logger.error "Rectification failed for map #{id}: #{error.message}"
+        return false
+      end
 
       assign_raster_bounds(raster)
       self.mask_geojson = convert_mask_to_geojson if use_cropped_source && mask_geojson.blank?
