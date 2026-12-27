@@ -27,8 +27,6 @@ class Api::V1::LayersController < Api::V1::ApiController
     end
 
     if @layer.save
-      @layer.update_layer
-      @layer.update_counts
       render :json => @layer, :status => :created
     else
       render :json => @layer, :status => :unprocessable_entity, :serializer => ActiveModel::Serializer::ErrorSerializer 
@@ -36,14 +34,17 @@ class Api::V1::LayersController < Api::V1::ApiController
   end
 
   def update
-    if @layer.update(layer_params)
-      if params[:data][:map_ids]
-        selected_maps = Map.find(params[:data][:map_ids])
-        selected_maps.each {|map| @layer.maps << map}
-        @layer.update_layer
-        @layer.update_counts
-      end
+    saved = @layer.with_lock do
+      next false unless @layer.update(layer_params)
 
+      if params[:data][:map_ids]
+        @layer.maps << Map.find(params[:data][:map_ids])
+        @layer.update_layer
+      end
+      true
+    end
+
+    if saved
       render :json => @layer
     else
       render :json => @layer, :status => :unprocessable_entity, :serializer => ActiveModel::Serializer::ErrorSerializer 
@@ -82,7 +83,7 @@ class Api::V1::LayersController < Api::V1::ApiController
   def merge
     dest_layer = Layer.find(params[:dest_id])
     if @layer.merge(dest_layer.id)
-      render :json => dest_layer
+      render :json => dest_layer.reload
     else
       render :json => { :errors => [{:title => "Layer error", :detail => "Error merging layers"}] }, :status => :unprocessable_entity
     end

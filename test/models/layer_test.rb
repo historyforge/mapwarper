@@ -31,14 +31,13 @@ class LayerTest < ActiveSupport::TestCase
     FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map_warped.tif'), warped_filename)
 
     assert_not File.exist?(layer.tileindex_path)
-    assert layer.create_tileindex
+    assert layer.update_layer
 
     assert File.exist?(layer.tileindex_path)
     index_info, error, status = Open3.capture3('ogrinfo', '-al', '-ro', layer.tileindex_path)
     assert status.success?, error
     assert_includes index_info, warped_filename
 
-    layer.set_bounds
     assert layer.reload.bbox_geom, 'The mosaic must persist a PostGIS extent'
     assert_equal 4326, layer.bbox_geom.srid
     assert Layer.where(id: layer.id).where('ST_IsValid(bbox_geom) AND ST_Area(bbox_geom) > 0').exists?

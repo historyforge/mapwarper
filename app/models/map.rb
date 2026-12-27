@@ -58,8 +58,11 @@ class Map < ActiveRecord::Base
   before_create :save_dimensions
   after_create :setup_image
   after_create :update_user_counts
+  # Capture membership before dependent destruction removes the join rows.
+  before_destroy(prepend: true) { @affected_layer_ids = layers.ids }
+  after_destroy { Layer.refresh_indexes(Layer.where(id: @affected_layer_ids).order(:id).lock.to_a) }
   after_destroy :delete_images
-  after_destroy :delete_map, :update_counter_cache, :update_layers
+  after_destroy :delete_map
   after_destroy :update_user_counts
   after_save :update_counter_cache
   
@@ -259,21 +262,10 @@ class Map < ActiveRecord::Base
     logger.info "Deleting mapfile"
   end
   
-  def update_layer
-    self.layers.each do |layer|
-      layer.update_layer
-    end unless self.layers.empty?
-  end
-  
   def update_layers
-    logger.debug "updating (visible) layers"
-    unless self.layers.visible.empty?
-      self.layers.visible.each  do |layer|
-        layer.update_layer
-      end
-    end
+    Layer.refresh_indexes(layers.order(:id).to_a)
   end
-  
+
   def update_counter_cache
     logger.debug "update_counter_cache"
     unless self.layers.empty?

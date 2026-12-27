@@ -280,8 +280,6 @@ class LayersController < ApplicationController
     end
 
     if @layer.save
-      @layer.update_layer
-      @layer.update_counts
       flash[:notice] = t('.flash')
       redirect_to layer_url(@layer)
     else
@@ -294,11 +292,7 @@ class LayersController < ApplicationController
     @selected_tab = 1
     @current_tab = "edit"
     @html_title = t('.title', :layer_id => @layer.id)
-    if (!current_user.own_this_layer?(params[:id]) and current_user.has_role?("editor"))
-      @maps = @layer.user.maps
-    else
-      @maps = current_user.maps  #current_user.maps.warped
-    end
+    @maps = editable_maps
 
     if request.xhr?
       @xhr_flag = "xhr"
@@ -312,11 +306,17 @@ class LayersController < ApplicationController
 
   def update
     @layer = Layer.find(params[:id])
-    @maps = current_user.maps
-    @layer.maps = Map.find(params[:map_ids]) if params[:map_ids]
-    if @layer.update(layer_params)
-      @layer.update_layer
-      @layer.update_counts
+    @maps = editable_maps
+    saved = @layer.with_lock do
+      next false unless @layer.update(layer_params)
+
+      if params.key?(:map_ids)
+        @layer.map_ids = params[:map_ids]
+        @layer.update_layer
+      end
+      true
+    end
+    if saved
       flash.now[:notice] = t('.flash')
       #redirect_to layer_url(@layer)
     else
@@ -410,7 +410,7 @@ class LayersController < ApplicationController
       @dest_layer = Layer.find(params[:dest_id])
       
       @layer.merge(@dest_layer.id)
-      render :text  => t('.flash')
+      redirect_to layer_path(@dest_layer), notice: t('.flash'), status: :see_other
     end
   end
 
@@ -419,7 +419,7 @@ class LayersController < ApplicationController
     @map = Map.find(params[:map_id])
     
     @layer.remove_map(@map.id)
-    render :text =>  t('.flash')
+    redirect_to layer_path(@layer), notice: t('.flash'), status: :see_other
   end
 
   def publish
@@ -456,6 +456,11 @@ class LayersController < ApplicationController
     @layer = Layer.find(params[:id])
     wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
+
+    unless @layer.maps.warped.exists?
+      expires_now
+      return head :no_content
+    end
 
     cache_key = "wms/#{@layer.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
@@ -589,6 +594,11 @@ class LayersController < ApplicationController
     end
   end
   
+  def editable_maps
+    owner = current_user.own_this_layer?(@layer.id) ? current_user : @layer.user
+    owner.maps.to_a | @layer.maps.to_a
+  end
+
   def layer_params
     params.require(:layer).permit(:name, :description, :source_uri, :depicts_year)
   end

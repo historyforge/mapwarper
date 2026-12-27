@@ -38,16 +38,46 @@ class Layer < ActiveRecord::Base
     end
   end
   
-  def update_layer
-    if maps.warped.empty?
-      delete_tileindex
-      update!(bbox: nil, bbox_geom: nil)
-    else
-      return false unless create_tileindex
+  # A shared deletion or merge can change several mosaics in one transaction.
+  # Validate all inputs and database writes before publishing any files.
+  def self.refresh_indexes(layers)
+    return if layers.empty?
 
-      set_bounds
+    transaction do
+      Dir.mktmpdir('indexes-', layers.first.tileindex_dir) do |directory|
+        staged = layers.map do |layer|
+          index = MosaicIndex.new(File.join(directory, layer.tileindex_filename))
+          layer.stage_index(index)
+          [index, layer.tileindex_path]
+        end
+        staged.each { |index, path| index.install(path) }
+      end
     end
+    true
+  end
+
+  def update_layer
+    Layer.refresh_indexes([self])
+  end
+
+  def stage_index(index)
+    paths = rectified_paths
+    if paths.empty?
+      self.bbox = self.bbox_geom = nil
+    else
+      assign_extent(index.build(paths))
+    end
+    self.maps_count = maps.real_maps.count
+    self.rectified_maps_count = paths.length
+    save!
     touch
+  end
+
+  def rectified_paths
+    paths = maps.warped.map(&:warped_filename)
+    missing = paths.reject { |file| File.file?(file) }
+    raise MosaicIndex::Error, "Missing rectified TIFFs for mosaic #{id}: #{missing.join(', ')}" if missing.any?
+    paths
   end
 
   def update_counts
@@ -70,124 +100,40 @@ class Layer < ActiveRecord::Base
   end
 
   def merge(destination_layer_id)
-    dest_layer = Layer.find(destination_layer_id)
-    logger.info "layer #{self.id} merge to #{dest_layer.id.to_s}"
+    transaction do
+      destination = Layer.find(destination_layer_id)
+      raise ArgumentError, "Cannot merge a mosaic into itself" if destination == self
 
-    self.layers_maps.each do | map_layer|
-      map_layer.layer = dest_layer
-      map_layer.save
+      Layer.where(id: [id, destination.id]).order(:id).lock.load
+      maps.reset
+      destination.maps << (maps.to_a - destination.maps.to_a)
+      maps.clear
+      Layer.refresh_indexes([destination, self])
     end
-
-    self.update_counts
-    dest_layer.update_counts
-    self.reload #possibly not needed
-    dest_layer.reload #possibly not needed
-    dest_layer.update_layer
-    
-    return true
   end
 
-  #removes map from a layer
   def remove_map(map_id)
-    logger.info "layer #{self.id} will have map #{map_id} removed from it"
-    map_layer = LayersMap.where(["map_id = ? and layer_id = ?", map_id, self.id]).first
-    logger.info "this relationship to be deleted"
-    logger.info map_layer.inspect
-    map_layer.destroy
-    update_counts
-    update_layer
-
-  end
-
-  # gdaltindex [-tileindex field_name] [-write_absolute_path] [-skip_different_projection] index_file [gdal_file]*
-  def create_tileindex(custom_path=nil)
-    tileindex = custom_path || tileindex_path
-    filenames = maps.warped.map(&:warped_filename)
-    return false if filenames.empty?
-
-    delete_tileindex(tileindex)
-    stdout, stderr, status = Open3.capture3("gdaltindex", "-write_absolute_path", tileindex, *filenames)
-    unless status.success? && File.file?(tileindex)
-      logger.error "gdaltindex failed for mosaic #{id} (#{status}): #{stderr} #{stdout}"
-      return false
+    with_lock do
+      layers_maps.find_by!(map_id: map_id).destroy!
+      update_layer
     end
-    true
   end
 
   def get_bounds
-    if self.bbox.blank?
-      create_tileindex
-      set_bounds
-    else
-      self.bbox
-    end
+    update_layer if bbox.blank? && maps.warped.exists?
+    bbox
   end
-
-  #sets bbox
-  def set_bounds(custom_path=nil)
-    logger.debug "set_bounds in layer"
-    tileindex = custom_path || tileindex_path
-    unless self.maps.warped.empty?
-      command = "ogrinfo #{tileindex} -al -so -ro"
-      logger.info command
-      #stdin, stdout, stderr = Open3::popen3(command)
-      stdout, stderr = Open3.capture3( command )
-      sout = stdout
-      serr = stderr
-      if !serr.blank? 
-        logger.error "Error set bounds with layer get extent "+ serr
-      else
-        extent = sout.scan(/^\w+: \(([0-9\-.]+), ([0-9\-.]+)\) \- \(([0-9\-.]+), ([0-9\-.]+)\)$/).flatten.join(",")
-
-        self.bbox = extent.to_s
-        extents =  extent.split(",").collect{|f| f.to_f}
-        poly_array = [
-          [ extents[0], extents[1] ],
-          [ extents[2], extents[1] ],
-          [ extents[2], extents[3] ],
-          [ extents[0], extents[3] ],
-          [ extents[0], extents[1] ]
-        ]
-        logger.error poly_array.inspect
-        
-        self.bbox_geom = GeoRuby::SimpleFeatures::Polygon.from_coordinates([poly_array]).as_wkt
-
-        @bounds = extent
-        save!
-      end
-
-    else
-      extent = nil
-    end
-    extent
-  end
-
-
-
-
-  ##################
-  #PRIVATE
-  ##################
 
   private
 
-  def delete_tileindex(custom_path=nil)
-    tileindex = custom_path || tileindex_path
-    if File.exist?(tileindex)
-      basename = File.basename(tileindex, ".shp")
-      basedir = File.dirname(tileindex)
-      logger.info "deleting tileindex"
-      File.delete(tileindex) #shp
-      File.delete( File.join(basedir, (basename+ ".dbf") ) )
-      File.delete( File.join(basedir, (basename+".shx") ) )
-      File.delete( File.join(basedir, (basename+".qix") ) ) if File.exist?( File.join(basedir, (basename+".qix") ))
-      result= true
-    else
-      result= false
-    end
-
-    result
+  def assign_extent(extent)
+    west, south, east, north = extent
+    corners = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+    self.bbox = extent.join(',')
+    self.bbox_geom = GeoRuby::SimpleFeatures::Polygon.from_coordinates([corners]).as_wkt
   end
-  
 
+  def delete_tileindex
+    MosaicIndex.new(tileindex_path).delete
+  end
 end

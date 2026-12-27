@@ -12,8 +12,16 @@ class LayersControllerTest < ActionController::TestCase
   
   teardown do
     @layer.send(:delete_tileindex)
+    FileUtils.rm_f(@fixture_tiff) if @fixture_tiff
   end
   
+  def create_rectified_sheet
+    map = create(:warped_map)
+    @fixture_tiff = map.warped_filename
+    FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map_warped.tif'), @fixture_tiff)
+    map
+  end
+
   class CollectionTest < LayersControllerTest 
     setup do
       @warped_layer = FactoryBot.create(:layer_with_warped_maps)
@@ -119,7 +127,7 @@ class LayersControllerTest < ActionController::TestCase
     end
 
     test "update with maps" do
-      warped_map = FactoryBot.create(:warped_map)
+      warped_map = create_rectified_sheet
       before_count = @layer.maps.count
     
       patch 'update', params: { :id => @layer.id,  'data' => {'type' => "layers", "attributes"=>{:name => "updated layer"}, :map_ids => [warped_map.id]} }
@@ -130,6 +138,7 @@ class LayersControllerTest < ActionController::TestCase
       assert_equal "updated layer", body["data"]["attributes"]["name"]
       assert_equal 1, after_count - before_count 
       assert_equal warped_map.title, @layer.maps.first.title
+      assert File.file?(@layer.tileindex_path)
     end
 
     test "delete" do
@@ -174,7 +183,7 @@ class LayersControllerTest < ActionController::TestCase
     end
 
     test "update with maps" do
-      warped_map = FactoryBot.create(:warped_map)
+      warped_map = create_rectified_sheet
       before_count = @layer.maps.count
     
       patch 'update', params: { :id => @layer.id,  'data' => {'type' => "layers", "attributes"=>{:name => "updated layer"}, :map_ids => [warped_map.id]} }
@@ -185,6 +194,7 @@ class LayersControllerTest < ActionController::TestCase
       assert_equal "updated layer", body["data"]["attributes"]["name"]
       assert_equal 1, after_count - before_count 
       assert_equal warped_map.title, @layer.maps.first.title
+      assert File.file?(@layer.tileindex_path)
     end
     
     test "delete" do
@@ -231,7 +241,7 @@ class LayersControllerTest < ActionController::TestCase
     end
     
     test "create with maps" do
-      warped_map = FactoryBot.create(:warped_map)
+      warped_map = create_rectified_sheet
       assert_difference('Layer.count', 1) do
         post 'create', params: { 'data' => {'type' => "layers", "attributes"=>{:name => "new layer", :description => "bar"}, :map_ids => [warped_map.id]} }
       # puts response.body
@@ -243,6 +253,7 @@ class LayersControllerTest < ActionController::TestCase
       id = body["data"]["id"]
       assert_equal 1, Layer.find(id).maps.count
       assert_equal warped_map.title, Layer.find(id).maps.first.title
+      assert File.file?(Layer.find(id).tileindex_path)
       
       Layer.find(id).send(:delete_tileindex)  #cleanup
     end

@@ -157,11 +157,100 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       refute File.exist?(@layer.tileindex_path)
       assert_nil @layer.reload.bbox_geom
       get mosaic_wms, params: GET_MAP
-      refute_equal 'image/png', response.content_type
+      assert_response :no_content
+      assert_empty response.body
     end
   end
 
+  test 'deleting a shared map refreshes partial and empty mosaics including cached tiles' do
+    admin = create(:admin)
+    @map.update!(owner: admin)
+    @private_layer.update_layer
+    @layer.update_layer
+    west = "/mosaics/tile/#{@private_layer.id}/8/127/127"
+    public_wms = "/mosaics/wms/#{@layer.id}"
+    with_render_cache do |edit_time|
+      get west
+      assert_png_pixel(WEST, 128)
+      get public_wms, params: GET_MAP
+      assert_png_pixel(WEST, 64)
+      Time.stubs(:now).returns(edit_time)
+      delete "/api/v1/maps/#{@map.id}.json", headers: {
+        'X-User-Id' => admin.id.to_s, 'X-User-Token' => admin.authentication_token
+      }
+      assert_response :success
+      refute Map.exists?(@map.id)
+      assert_empty_mosaic @private_layer
+      get west
+      assert_response :no_content
+      assert_equal [1, 1], @layer.reload.values_at(:maps_count, :rectified_maps_count)
+      assert_equal [0, -2, 2, 2], @layer.bbox.split(',').map(&:to_f)
+      get public_wms, params: GET_MAP
+      assert_png_pixel([0], 64, bands: [4])
+      assert_png_pixel(EAST, 192)
+    end
+  end
+
+  test 'merging overlapping mosaics moves unique sheets and retires the source index' do
+    @layer.update_layer
+    @private_layer.update_layer
+    assert @layer.merge(@private_layer.id)
+    assert_empty_mosaic @layer
+    get "/mosaics/wms/#{@layer.id}", params: GET_MAP
+    assert_response :no_content
+    assert_equal [2, 2], @private_layer.reload.values_at(:maps_count, :rectified_maps_count)
+    get "/mosaics/wms/#{@private_layer.id}", params: GET_MAP
+    assert_png_pixel(WEST, 64)
+    assert_png_pixel(EAST, 192)
+  ensure
+    @private_layer.send(:delete_tileindex)
+  end
+
+  test 'web removal of the last warped map leaves unwarped members and no renderable layer' do
+    sign_in_owner
+    @private_layer.maps << Map.create!(title: 'Pending')
+    @private_layer.update_layer
+    put "/layers/#{@private_layer.id}/remove_map/#{@map.id}"
+    assert_redirected_to layer_path(@private_layer)
+    assert_equal [1, 0], @private_layer.reload.values_at(:maps_count, :rectified_maps_count)
+    assert_nil @private_layer.bbox_geom
+    refute File.exist?(@private_layer.tileindex_path)
+    get "/mosaics/wms/#{@private_layer.id}", params: GET_MAP
+    assert_response :no_content
+  end
+
+  test 'editing metadata preserves sheets while an explicitly empty selection removes them' do
+    sign_in_owner
+    @private_layer.update_layer
+    patch layer_path(@private_layer), params: { layer: { name: 'Renamed' } }
+    assert_response :success
+    assert_equal [@map.id], @private_layer.reload.map_ids
+    assert_select 'input[type=hidden][name="map_ids[]"][value=""]'
+    patch layer_path(@private_layer), params: { layer: { name: '' }, map_ids: [''] }
+    assert_equal [@map.id], @private_layer.reload.map_ids
+    assert File.file?(@private_layer.tileindex_path)
+    patch layer_path(@private_layer), params: { layer: { name: 'Renamed' }, map_ids: [''] }
+    assert_response :success
+    assert_empty_mosaic @private_layer
+  end
+
   private
+
+  def sign_in_owner
+    owner = create(:admin)
+    @map.update!(owner: owner)
+    @private_layer.update!(user: owner)
+    post user_session_path, params: { user: { email: owner.email, password: 'password' } }
+    assert_response :redirect
+  end
+
+  def assert_empty_mosaic(layer)
+    assert_empty layer.reload.map_ids
+    assert_equal [0, 0], layer.values_at(:maps_count, :rectified_maps_count)
+    assert_nil layer.bbox
+    assert_nil layer.bbox_geom
+    assert_empty Dir[layer.tileindex_path.sub(/\.shp\z/, '.*')]
+  end
 
   def with_render_cache
     Dir.mktmpdir do |directory|

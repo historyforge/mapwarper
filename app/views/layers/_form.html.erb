@@ -30,6 +30,7 @@
     <% if @maps.length == 0 %>
       <p><%= t('.no_maps') %> <%= link_to t('.my_maps'), my_maps_path(current_user) %> </p>
     <% else %>
+      <%= hidden_field_tag 'map_ids[]', '', id: nil if @layer.persisted? %>
       <table>
         <% @maps.each do |map|%>
           <tr>

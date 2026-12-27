@@ -124,6 +124,20 @@ bundle exec ruby -Itest test/integration/map_rendering_test.rb
 Run the endpoint tests with the renderer running, a configured test database,
 and GDAL on PATH. GDAL is still required for rectification and tile indexes.
 
+## Repairing mosaic indexes
+
+Use GDAL with `ogrinfo -json -features` support (tested on 3.10.3). After a
+restore or a change of raster paths, pause edits and run
+`bundle exec rake warper:repair_mosaic_indexes` in the target environment.
+The task checks all mosaics, including hidden ones. Review the names and
+reasons and answer `y` to repair or `n` to audit only. To restrict the scan,
+use `bundle exec rake 'warper:repair_mosaic_indexes[12,34]'`.
+
+Missing rectified TIFFs require investigation. The task reports failures
+with a nonzero exit and retains successful repairs. Repeat the full audit
+until it exits successfully with zero candidates. Mosaics without rectified
+sheets have no index or spatial bounds and return HTTP 204 for WMS and XYZ.
+
 ## Running the Rails tests
 
 Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
