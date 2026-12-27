@@ -8,7 +8,6 @@ Review through `7ead057` on local `master`, December 27, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| 1,655 missing mosaic index errors across eight mosaics | Three were empty of rectified sheets at inspection. Five hidden census mosaics had a rectified member each. Check the restored indexes and membership history before attributing every error to empty mosaics. See the repair list below. |
 | 1,111 truncated WMS URLs | They end at `srs=EPSG` and match the beginning of KML imagery links. The client responsible remains unknown. Check referrers and user agents if these recur after rollout. |
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
 | 58,933 routing errors, 754 missing records, 76 unknown formats and four failed CSRF checks | No confirmed first-party defect in these totals. Group by path, method, referring page and client before changing routes or validation. Prioritize broken links from MapWarper or a live Forge. |
@@ -29,6 +28,26 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 1,655 mosaic shapefile errors
+
+The deployed WMS handler passed an index path to MapServer even when a mosaic had no rectified sheets. The 1,196 drawing failures and 459 standalone IO errors split into two groups.
+
+**699 drawing failures on five active Walnut Hills overlays.** Every failure preceded the first logged `gdaltindex` command for its mosaic. None appeared after that command through December 26 despite later requests. Times below are Eastern, September 2026, to the second.
+
+| Mosaic | Errors | Last error | First index command | Current map |
+|---|---:|---|---|---:|
+| 1940 Census Tracts (361) | 336 | Sep 19 09:42:37 | Sep 19 14:16:44 | 2613 |
+| 1950 Census Tracts (366) | 42 | Sep 21 10:56:13 | Sep 21 10:57:26 | 2615 |
+| 1960 Census Enumeration Map (358) | 108 | Sep 13 14:03:05 | Sep 13 14:03:23 | 2619 |
+| 1980 Census Tracts (363) | 84 | Sep 21 11:01:27 | Sep 21 11:01:53 | 2620 |
+| 1990 Census Tracts (364) | 129 | Sep 21 10:59:59 | Sep 21 11:00:28 | 2621 |
+
+All five have `is_visible = true`. The earlier inspection's false value was for `bbox IS NULL`. Each index had one feature pointing to the expected rectified TIFF. The shapefile extents, database bounds and GDAL raster extents agreed to six decimal places. The first 1960 index referenced map 2604. Its current sheet, 2619, was added September 21. The active 1990 mosaic (364) is distinct from **1990 Census Tracts for WH** (356), the inactive Forge overlay with stale references.
+
+**956 failures on three mosaics without rectified sheets.** Schenectady County Beers 1866 Schenectady (254) accounted for 392, Ithaca Sanborn Atlas 1919–1920 (75) for 360 and pic 1–3 拼接地图 (370) for 204. These are the same three mosaics that raised the 517 KML exceptions. No index build was logged for any of them. Together they account for the remaining 497 drawing failures and all 459 standalone IO errors.
+
+A temporary local integration check on master verified HTTP 204 for GetCapabilities and GetMap before membership, HTTP 400 for literal XYZ placeholders, then valid capabilities and WMS and XYZ pixels after adding and indexing a warped sheet. See `098fe57` and `93f3697`. No additional repair is indicated for these eight mosaics. Keep the migration-wide index audit.
 
 ### The 1,288 errors for files that existed at inspection
 
@@ -112,10 +131,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 2. Run `warper:map_updatebbox` for the 30 incomplete map geometries. Check the remaining candidate count and geographic search.
 3. Verify and, if still missing, regenerate **Elmira-Sanborn_P6(b)** (593) in **Elmira 1903 Sanborn** (64) from its source, 12 control points and applicable mask. Check historical extent and neighboring alignment.
 4. Run `warper:repair_overviews[534,1606]` for **Ithaca Sanborn Page 30** (1:64) and **1891 Right Fill 2** (1:4). Verify full-resolution pixel equality.
-5. Audit all mosaics with `warper:repair_mosaic_indexes`. Reconcile 49 deleted-sheet references across **Auburn Sanborns 1904** (52), **Auburn Sanborn Atlas 1904** (59), **Manual Example** (77) and **1990 Census Tracts for WH** (356). Check six historical absolute paths. Separately verify the missing-shapefile group below.
+5. Audit all mosaics with `warper:repair_mosaic_indexes`. Reconcile 49 deleted-sheet references across **Auburn Sanborns 1904** (52), **Auburn Sanborn Atlas 1904** (59), **Manual Example** (77) and **1990 Census Tracts for WH** (356). Check six historical absolute paths. Verify all five active Walnut Hills census overlays after the rebuild.
 6. Exercise real Forge overlays and compare rendered pixels and request errors after cutover.
-
-The empty KML cases were **Schenectady County Beers 1866 Schenectady** (254), **Ithaca Sanborn Atlas 1919–1920** (75) and **pic 1–3 拼接地图** (370). The other five shapefile cases were **1940 Census Tracts** (361), **1950 Census Tracts** (366), **1960 Census Enumeration Map** (358), **1980 Census Tracts** (363) and **1990 Census Tracts** (364).
 
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
