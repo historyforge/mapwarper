@@ -50,6 +50,7 @@ class FeatureFlagsTest < ActionDispatch::IntegrationTest
   test 'closing signup allows returning OAuth accounts only' do
     previous_mode = OmniAuth.config.test_mode
     previous_auth = OmniAuth.config.mock_auth[:github]
+    assert_equal '/u/auth', OmniAuth.config.path_prefix
     OmniAuth.config.test_mode = true
     OmniAuth.config.mock_auth[:github] = OmniAuth::AuthHash.new(
       provider: 'github', uid: '7654', info: { nickname: 'ghvisitor', name: 'Visitor' }

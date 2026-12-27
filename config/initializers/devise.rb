@@ -1,3 +1,8 @@
+# OmniAuth runs before Rails draws lazy routes on the first request.
+# Devise verifies this prefix against devise_for when it draws the routes.
+require 'devise/omniauth'
+OmniAuth.config.path_prefix = '/u/auth'
+
 # Use this hook to configure devise mailer, warden hooks and so forth.
 # Many of these configuration options can be set straight in your model.
 Devise.setup do |config|
