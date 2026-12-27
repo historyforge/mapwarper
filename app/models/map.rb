@@ -468,18 +468,6 @@ class Map < ActiveRecord::Base
     self.save
   end
   
-  def save_bbox
-    stdin, stdout, stderr = Open3::popen3("#{GDAL_PATH}gdalinfo",  warped_filename)
-    unless stderr.readlines.to_s.size > 0
-      info = stdout.readlines.to_s
-      string,west,south = info.match(/Lower Left\s+\(\s*([-.\d]+),\s+([-.\d]+)/).to_a
-      string,east,north = info.match(/Upper Right\s+\(\s*([-.\d]+),\s+([-.\d]+)/).to_a
-      self.bbox = [west,south,east,north].join(",")
-    else
-      logger.debug "Save bbox error "+ stderr.readlines.to_s
-    end
-  end
-  
   def bounds
     if bbox.nil?
       x_array = []
@@ -666,11 +654,23 @@ class Map < ActiveRecord::Base
     true
   end
 
-  def update_bbox
-    return unless File.file?(warped_filename)
+  def update_bbox(missing_only: false)
+    with_lock do
+      raise RasterBoundsError, "Not a rectified map" unless warped_or_published? && map_type == :is_map
+      next :complete if missing_only && bbox && bbox_geom
 
-    assign_raster_bounds(warped_filename)
-    save!
+      filename = warped_filename
+      raise RasterBoundsError, "Missing rectified TIFF: #{filename}" unless File.file?(filename)
+
+      crs, error, status = Open3.capture3("#{GDAL_PATH}gdalsrsinfo", "-o", "epsg", filename)
+      unless status.success? && crs.strip == "EPSG:4326"
+        raise RasterBoundsError, "Expected EPSG:4326 for #{filename}: #{crs} #{error}"
+      end
+
+      assign_raster_bounds(filename, missing_only: missing_only)
+      save!
+      :updated
+    end
   end
 
   private def run_rectification_step(*command)
@@ -683,15 +683,41 @@ class Map < ActiveRecord::Base
     status.success?
   end
 
-  private def assign_raster_bounds(filename)
-    west, south, east, north = get_raster_extents(filename)
-    unless west < east && south < north
-      raise "GDAL did not report usable bounds for map #{id}: #{filename}"
+  private def assign_raster_bounds(filename, missing_only: false)
+    extents = get_raster_extents(filename)
+    if missing_only && (bbox || bbox_geom)
+      stored = stored_bounds
+      # gdalinfo reports geographic corners rounded to seven decimal places.
+      unless stored.zip(extents).all? { |value, corner| (value - corner).abs <= 5.1e-8 }
+        raise RasterBoundsError, "Stored bounds #{stored.inspect} disagree with #{filename}: #{extents.inspect}"
+      end
+      extents = stored
     end
 
-    self.bbox = [west, south, east, north].join(',')
+    self.bbox = extents.join(',') unless missing_only && bbox
+    return if missing_only && bbox_geom
+
+    west, south, east, north = extents
     corners = [[west, south], [east, south], [east, north], [west, north], [west, south]]
     self.bbox_geom = GeoRuby::SimpleFeatures::Polygon.from_coordinates([corners]).as_wkt
+  end
+
+  private def stored_bounds
+    if bbox
+      values = bbox.split(',', -1).map { |value| Float(value) }
+      unless valid_geographic_bounds?(values)
+        raise RasterBoundsError, "Invalid stored bounds: #{bbox.inspect}"
+      end
+      values
+    else
+      unless bbox_geom.equals?(bbox_geom.envelope)
+        raise RasterBoundsError, "Stored geometry is not a bounding rectangle"
+      end
+      xs, ys = bbox_geom.exterior_ring.points.map { |point| [point.x, point.y] }.transpose
+      [xs.min, ys.min, xs.max, ys.max]
+    end
+  rescue ArgumentError => error
+    raise RasterBoundsError, "Invalid stored bounds: #{error.message}"
   end
 
   def delete_mask
