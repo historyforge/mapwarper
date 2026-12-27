@@ -87,93 +87,35 @@ class User < ActiveRecord::Base
     self.is_allowed_in? ? super : :not_allowed_in
   end
   
-  def self.find_for_twitter_oauth(auth, signed_in_resource=nil)
-    user = User.where(:provider => auth.provider, :uid => auth.uid).first
-    # Create user if not exists
-    unless user
-      user = User.new(
-        login: auth.extra.raw_info.name,
-        provider: auth.provider,
-        uid: auth.uid,
-        email: "#{auth.info.nickname}@twitter.com", # make sure this is unique
-        password: Devise.friendly_token[0,20]
-      )
-      user.skip_confirmation!
-      user.save!
-    end
+  class RegistrationClosed < StandardError; end
+
+  def self.find_or_register_oauth(auth)
+    user = find_by(provider: auth.provider, uid: auth.uid.to_s)
+    return user if user
+    raise RegistrationClosed unless Features.public_signup?
+
+    login, email = case auth.provider
+                   when 'twitter'
+                     [auth.extra.raw_info.name, "#{auth.info.nickname}@twitter.com"]
+                   when 'osm'
+                     [auth.info.display_name, "#{auth.info.display_name}+warper@osm.org"]
+                   when 'mediawiki'
+                     [auth.info.name, "#{auth.info.name}+warper@mediawiki.org"]
+                   when 'github'
+                     [auth.info.name, "#{auth.info.nickname}+warper@github.com"]
+                   when 'facebook'
+                     [auth.info.name, "warper_fb_" + auth.info.email]
+                   else
+                     raise ArgumentError, "Unknown OAuth provider #{auth.provider}"
+                   end
+
+    user = new(provider: auth.provider, uid: auth.uid, login: login, email: email,
+               password: Devise.friendly_token[0, 20])
+    user.skip_confirmation!
+    user.save!
     user
   end
 
-
-  def self.find_for_osm_oauth(auth, signed_in_resource=nil)
-    user = User.where(:provider => auth.provider, :uid => auth.uid).first
-    # Create user if not exists
-    unless user
-      user = User.new(
-        login: auth.info.display_name,
-        provider: auth.provider,
-        uid: auth.uid,
-        email: "#{auth.info.display_name}+warper@osm.org", # make sure this is unique
-        password: Devise.friendly_token[0,20]
-      )
-      user.skip_confirmation!
-      user.save!
-    end
-    user
-  end
-  
-  def self.find_for_mediawiki_oauth(auth, signed_in_resource=nil)
-    user = User.where(:provider => auth.provider, :uid => auth.uid.to_s).first
-    # Create user if not exists
-    unless user
-      user = User.new(
-        login: auth.info.name,
-        provider: auth.provider,
-        uid: auth.uid,
-        email: "#{auth.info.name}+warper@mediawiki.org", # make sure this is unique
-        password: Devise.friendly_token[0,20]
-      )
-      user.skip_confirmation!
-      user.save!
-    end
-    user
-  end
-  
-  def self.find_for_github_oauth(auth, signed_in_resource=nil)
-    user = User.where(:provider => auth.provider, :uid => auth.uid.to_s).first
- 
-    unless user
-      user = User.new(
-        login: auth.info.name,
-        provider: auth.provider,
-        uid: auth.uid,
-        email: "#{auth.info.nickname}+warper@github.com", # make sure this is unique
-        password: Devise.friendly_token[0,20]
-      )
-      user.skip_confirmation!
-      user.save!
-    end
-    user
-  end
-
-  def self.find_for_facebook_oauth(auth, signed_in_resource=nil)
-    user = User.where(:provider => auth.provider, :uid => auth.uid.to_s).first
-    logger.debug auth.info.inspect 
-    unless user
-      user = User.new(
-        login: auth.info.name,
-        provider: auth.provider,
-        uid: auth.uid,
-        email: "warper_fb_"+auth.info["email"], # make sure this is unique
-        password: Devise.friendly_token[0,20]
-      )
-      user.skip_confirmation!
-      user.save!
-    end
-    
-    user
-  end
-  
   alias :devise_valid_password? :valid_password?
 
   def valid_password?(password)

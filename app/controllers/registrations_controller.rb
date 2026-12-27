@@ -3,6 +3,10 @@ class RegistrationsController < Devise::RegistrationsController
   include Hcaptcha::Adapters::ViewMethods
   prepend_before_action :check_hcaptcha, only: [:create] if ENV["HCAPTCHA_SITE_KEY"]  
 
+  prepend_before_action only: %i[new create cancel] do
+    head :not_found unless Features.public_signup?
+  end
+
   private
     def check_hcaptcha
       self.resource = resource_class.new sign_up_params

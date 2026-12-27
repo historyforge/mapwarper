@@ -183,6 +183,16 @@ Create and configure the following files
 
 In addition have a look in `config/initializers/application_config.rb `for some other paths and variables, and `config/initializers/devise.rb `for devise and omniauth
 
+### Optional features
+
+Set any of these keys to `false` in the relevant environment in `config/application.yml` and restart Rails. Each defaults to `true` when omitted. Use unquoted YAML booleans.
+
+* `public_signup_enabled` controls the registration form and new account creation. Existing accounts can still sign in, including through OAuth, and use account settings and password recovery. First-time OAuth callbacks return HTTP 403 when signup is closed.
+* `groups_enabled` controls group and membership routes.
+* `comments_enabled` controls map and mosaic comment tabs, comment submission and moderation.
+
+Disabled pages and write routes return HTTP 404. Disabling a feature preserves its data.
+
 ## Database creation
 
 Create a postgis database

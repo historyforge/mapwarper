@@ -144,8 +144,8 @@
       {:name=>"warped",:divname=>"Preview_Rectified_Map", :label=> t('layouts.tabs.preview'), :path=>warped_map_path(:id => @map)},
       {:name=>"export",:divname=>"Export", :label=> t('layouts.tabs.export'), :path=>export_map_path(:id => @map)},
       {:name=>"metadata",:divname=>"Metadata", :label=> t('layouts.tabs.metadata'), :path=>metadata_map_path(:id => @map)},
-      {:name=>"activity",:divname=>"Activity_History", :label=> t('layouts.tabs.activity'),:path=> map_activity_path(:id => @map)},
-      {:name=>"comments",:divname=>"Comments", :label=> t('layouts.tabs.comments'), :count=>@map.comments.size.to_s, :path=>comments_map_path(:id => @map)}  ] %>
+      {:name=>"activity",:divname=>"Activity_History", :label=> t('layouts.tabs.activity'),:path=> map_activity_path(:id => @map)}]
+      @tabs << {:name=>"comments",:divname=>"Comments", :label=> t('layouts.tabs.comments'), :count=>@map.comments.size.to_s, :path=>comments_map_path(:id => @map)} if Features.comments? %>
     <div id="wooTabs">
       <ul>
         <% @tabs.each do |tab| %>

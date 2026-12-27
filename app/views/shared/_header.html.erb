@@ -12,7 +12,7 @@
     <%= link_to t('.log_out'), destroy_user_session_path, :method => :delete %>
   <% else %>
     <%= link_to t('.log_in'), new_user_session_path %>
-    <%= link_to t('.sign_up'), new_user_registration_path %>
+    <%= link_to t('.sign_up'), new_user_registration_path if Features.public_signup? %>
   <% end %>
   <% if user_signed_in? %>
     <% if current_user.has_role?("administrator") || current_user.has_role?("super user") %>
@@ -20,7 +20,7 @@
       <%= link_to t('.all_maps'), maps_path %>
       <%= link_to t('.all_layers'), layers_path %>
       <%= link_to t('.all_activity'), activity_path %>
-      <%= link_to t('.all_comments'), comments_path %>
+      <%= link_to t('.all_comments'), comments_path if Features.comments? %>
       <%# link_to "Groups", groups_path %>
       <%= link_to t('.imports'), imports_path %>
       <%= link_to t('.admin_users'), users_path %>

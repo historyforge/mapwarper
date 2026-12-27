@@ -2,7 +2,7 @@
   <%= link_to t('.login'), new_session_path(resource_name), :class=>"devise-link" %><br />
 <% end -%>
 
-<%- if devise_mapping.registerable? && controller_name != 'registrations' %>
+<%- if Features.public_signup? && devise_mapping.registerable? && controller_name != 'registrations' %>
   <%= link_to t('.sign_up'), new_registration_path(resource_name), :class=>"devise-link" %><br />
 <% end -%>
 

@@ -2,6 +2,26 @@ CONFIG_PATH="#{Rails.root}/config/application.yml"
 
 APP_CONFIG = YAML.safe_load_file(CONFIG_PATH, aliases: true).fetch(Rails.env)
 
+module Features
+  def self.public_signup?
+    APP_CONFIG.fetch('public_signup_enabled', true)
+  end
+
+  def self.groups?
+    APP_CONFIG.fetch('groups_enabled', true)
+  end
+
+  def self.comments?
+    APP_CONFIG.fetch('comments_enabled', true)
+  end
+
+  %w[public_signup_enabled groups_enabled comments_enabled].each do |key|
+    unless [true, false].include?(APP_CONFIG.fetch(key, true))
+      raise ArgumentError, "#{key} in #{CONFIG_PATH} must be a YAML boolean"
+    end
+  end
+end
+
 #directories for maps and layer/mosaic tileindex shapefiles
 DST_MAPS_DIR = APP_CONFIG['dst_maps_dir'].blank? ? File.join(Rails.root, '/public/mapimages/dst/') : APP_CONFIG['dst_maps_dir']
 SRC_MAPS_DIR = APP_CONFIG['src_maps_dir'].blank? ? File.join(Rails.root, '/public/mapimages/src/') : APP_CONFIG['src_maps_dir']

@@ -32,7 +32,7 @@ Rails.application.routes.draw do
       get 'align'
       get 'warped'
       get 'metadata'
-      get 'comments'
+      get 'comments', constraints: ->(_request) { Features.comments? }
       get 'delete'
       get 'status'
       get 'publish'
@@ -96,7 +96,7 @@ Rails.application.routes.draw do
 
   resources :layers do
     member do
-      get 'comments'
+      get 'comments', constraints: ->(_request) { Features.comments? }
       get 'merge'
       get 'publish'
       get 'toggle_visibility'
@@ -135,15 +135,17 @@ Rails.application.routes.draw do
   get '/activity.:format' => 'audits#index', :as => "formatted_activity"
 
   
-  resources :comments
+  constraints ->(_request) { Features.comments? } do
+    resources :comments
+  end
 
-  
-  resources :groups 
-  
-  get '/groups/:group_id/users/new' => 'memberships#new', :as => 'new_group_user'
-  delete '/groups/:group_id/users/destroy/:id' => 'memberships#destroy', :as => 'destroy_group_user'
-  get '/groups/:group_id/users' => 'users#index_for_group', :as => 'group_users'
-  get '/groups/:group_id/map' => 'maps#index_for_map', :as => 'group_maps'
+  constraints ->(_request) { Features.groups? } do
+    resources :groups
+    get '/groups/:group_id/users/new' => 'memberships#new', :as => 'new_group_user'
+    delete '/groups/:group_id/users/destroy/:id' => 'memberships#destroy', :as => 'destroy_group_user'
+    get '/groups/:group_id/users' => 'users#index_for_group', :as => 'group_users'
+    get '/groups/:group_id/map' => 'maps#index_for_map', :as => 'group_maps'
+  end
 
   resources :imports do
     member do
