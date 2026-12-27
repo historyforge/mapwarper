@@ -2308,15 +2308,17 @@ The following options specify the algorithm or method that should be used to war
 |                   | cubic       |        | cubic                  | optional | good option, but slower               |
 |                   | cubicspline |        | cubic spline           | optional | slowest; best quality                 |
 | transform_options |             | string |                        | optional |                                       |
-|                   | auto        |        |                        | optional | default                               |
+|                   | auto        |        | automatic              | optional | default, minimum 3 GCPs               |
 |                   | p1          |        | 1st order polynomial   | optional | requires a minimum of 3 GCPs          |
 |                   | p2          |        | 2nd order polynomial   | optional | requires a minimum of 6 GCPs          |
 |                   | p3          |        | 3rd order polynomial   | optional | requires a minimum of 10 GCPs         |
-|                   | tps         |        | thin plate spline      | optional | requires many evenly-distributed GCPs |
+|                   | tps         |        | thin plate spline      | optional | minimum 3 GCPs, spread evenly         |
 
 **Response**
 
-If successful the response will the target map in json format
+Only hard control points count toward these minimums. If there are too few, the warp is rejected before GDAL starts rectifying the image and the error reports how many more are needed. The points must also be geometrically suitable for the selected transformation. A successful crop in a combined mask and rectification request is retained even if rectification fails.
+
+A successful response contains the target map in JSON format.
 
 If there is an error, a 422 status code is sent along with json
 
@@ -2329,7 +2331,7 @@ Not enough Ground Control Points
 {
 	"errors": [{
 		"title": "Not enough gcps",
-		"detail": "Map needs at least 3 control points to rectify."
+		"detail": "This transformation needs at least 10 control points. Add 5 more."
 	}]
 }
 ```

@@ -1,4 +1,5 @@
 class MapsController < ApplicationController
+  include RectificationOptions
 
   layout 'mapdetail', :only => [:show, :edit, :preview, :warp, :clip, :align, :activity, :warped, :export, :metadata, :comments]
   
@@ -664,16 +665,10 @@ class MapsController < ApplicationController
       stat = "fail"
       msg = t('.masked_warp_failed')
     elsif @map.mask!
-      stat = "ok"
-      if @map.gcps.hard.size.nil? || @map.gcps.hard.size < 3
-        msg = t('.masked_needs_more_points')
-        stat = "fail"
-      else
-        params[:use_mask] = "true"
-        rectify_main
-        stat = "fail" if @fail
-        msg = @fail ? @notice_text : t('.masked_warped')
-      end
+      params[:use_mask] = "true"
+      rectify_main
+      stat = @fail ? "fail" : "ok"
+      msg = @fail ? @notice_text : t('.masked_warped')
     else
       stat = "fail"
       msg = t('maps.mask_map.failed')
@@ -718,15 +713,9 @@ class MapsController < ApplicationController
     rectify_main
 
     respond_to do |format|
-      unless @too_few || @fail
-        format.js 
-        format.html { render plain: @notice_text }
-        format.json { render :json=> {:stat => "ok", :message => @notice_text}.to_json, :callback => params[:callback] }
-      else
-        format.js
-        format.html { render plain: @notice_text }
-        format.json { render :json=> {:stat => "fail", :message => @notice_text}.to_json , :callback => params[:callback]}
-      end
+      format.js
+      format.html { render plain: @notice_text }
+      format.json { render json: { stat: @fail ? "fail" : "ok", message: @notice_text }, callback: params[:callback] }
     end
      
   end
@@ -771,64 +760,22 @@ class MapsController < ApplicationController
   end
 
   def rectify_main
-    resample_param = params[:resample_options]
-    transform_param = params[:transform_options]
-    masking_option = params[:mask]
-    resample_option = ""
-    transform_option = ""
-    case transform_param
-    when "auto"
-      transform_option = ""
-    when "p1"
-      transform_option = " -order 1 "
-    when "p2"
-      transform_option = " -order 2 "
-    when "p3"
-      transform_option = " -order 3 "
-    when "tps"
-      transform_option = " -tps "
-    else
-      transform_option = ""
-    end
-
-    case resample_param
-    when "near"
-      resample_option = " -rn "
-    when "bilinear"
-      resample_option = " -rb "
-    when "cubic"
-      resample_option = " -rc "
-    when "cubicspline"
-      resample_option = " -rcs "
-    when "lanczos" #its very very slow
-      resample_option = " -rn "
-    else
-      resample_option = " -rn"
-    end
-
-    use_mask = params[:use_mask]
-    @too_few = false
-    if @map.gcps.hard.size.nil? || @map.gcps.hard.size < 3
-      @too_few = true
-      @notice_text = t('maps.rectify_main.not_enough_points')
-      @output = @notice_text
-    elsif @map.status == :warping
+    if @map.status == :warping
       @fail = true
       @notice_text = t('maps.rectify_main.being_rectified_error')
-      @output = @notice_text
+    elsif warp_map
+      @map.clear_cache
+      current_user.my_maps.find_or_create_by!(map: @map)
+      @notice_text = t('maps.rectify_main.rectified_success')
     else
-      if user_signed_in?
-        um  = current_user.my_maps.new(:map => @map)
-        um.save if um.valid?
-      end
-      
-      if @map.warp!(resample_option, transform_option, use_mask)
-        @map.clear_cache
-        @notice_text = t('maps.rectify_main.rectified_success')
-      else
-        @fail = true
-        @notice_text = t('maps.rectify_main.rectified_failure')
-      end
+      @fail = true
+      @notice_text = t('maps.rectify_main.rectified_failure')
+    end
+  rescue Map::InsufficientControlPoints => error
+    @fail = true
+    @notice_text = error.message
+    if action_name == 'save_mask_and_warp'
+      @notice_text = t('maps.save_mask_and_warp.masked_needs_more_points', reason: @notice_text)
     end
   end
 

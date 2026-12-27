@@ -546,8 +546,21 @@ class Map < ActiveRecord::Base
     update!(mask_geojson: geojson, mask_status: :masked)
   end
 
+  class InsufficientControlPoints < StandardError; end
+
+  MINIMUM_CONTROL_POINTS = {
+    '' => 3, '-order 1' => 3, '-order 2' => 6, '-order 3' => 10, '-tps' => 3
+  }.freeze
+
   def warp!(resample_option, transform_option, use_mask="false")
-    gdal_points = gcps.hard.flat_map(&:gdal_array)
+    minimum = MINIMUM_CONTROL_POINTS.fetch(transform_option.strip)
+    points = gcps.hard.to_a
+    if points.size < minimum
+      raise InsufficientControlPoints, I18n.t('maps.rectify_main.not_enough_points',
+                                              minimum: minimum, missing: minimum - points.size)
+    end
+
+    gdal_points = points.flat_map(&:gdal_array)
     use_cropped_source = use_mask == "true" && mask_status == :masked
     source = use_cropped_source ? masked_src_filename : unwarped_filename
     mask_options = use_cropped_source ? ["-srcnodata", "17 17 17"] : []

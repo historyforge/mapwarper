@@ -785,10 +785,10 @@ ca:
       flash: 'Mapa canviat. Nou estat:'
     rectify_main:
       being_rectified_error: Disculpes, el mapa ja s'està rectificant, torna-ho a provar més tard.
-      not_enough_points: Ho sentim, fa falta com a mínim tres punts de control per poder rectificar el mapa
+      not_enough_points: Aquesta transformació requereix almenys %{minimum} punts de control. Afegeix-ne %{missing} més.
       rectified_success: Mapa rectificat
     save_mask_and_warp:
-      masked_needs_more_points: Mapa emmascarat, però fa falta més punts de contro per rectificar. Fes clic a la pestanya Rectificar per afegir-ne.
+      masked_needs_more_points: Mapa emmascarat. %{reason}
       masked_warp_failed: Màscara desada, però no s'ha aplicat al mapa ja que ja s'està rectificant, torna a provar-ho més tard.
       masked_warped: Mapa emmascarat i rectificat.
     show:

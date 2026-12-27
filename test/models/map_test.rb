@@ -26,6 +26,12 @@ class MapTest < ActiveSupport::TestCase
     assert_equal 3, gcps_count
   end
   
+  test 'insufficient hard points reject the selected order before starting GDAL' do
+    Open3.expects(:capture3).never
+    error = assert_raises(Map::InsufficientControlPoints) { @map.warp!('-rn', '-order 2') }
+    assert_equal 'This transformation needs at least 6 control points. Add 3 more.', error.message
+  end
+
   test "rectification persists the raster, geographic bounds, and bounds audit" do
     assert_equal :available, @map.status
     assert_not File.exist?(@map.warped_filename)

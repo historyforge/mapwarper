@@ -1,4 +1,5 @@
 class Api::V1::MapsController < Api::V1::ApiController
+  include RectificationOptions
   before_action :authenticate_user!,       :except=>[:show, :index, :status, :gcps] 
   before_action :check_administrator_role, :only => [:publish, :unpublish]
   before_action :find_map, :only => [:show, :update, :destroy, :gcps, :rectify, :mask, :delete_mask, :crop, :mask_crop_rectify, :publish, :unpublish, :status ]
@@ -53,58 +54,20 @@ class Api::V1::MapsController < Api::V1::ApiController
   
   #patch warp
   def rectify
-    resample_param = params[:resample_options]
-    transform_param = params[:transform_options]
-    masking_option = params[:mask]
-    resample_option = ""
-    transform_option = ""
-    case transform_param
-    when "auto"
-      transform_option = ""
-    when "p1"
-      transform_option = " -order 1 "
-    when "p2"
-      transform_option = " -order 2 "
-    when "p3"
-      transform_option = " -order 3 "
-    when "tps"
-      transform_option = " -tps "
-    else
-      transform_option = ""
-    end
-
-    case resample_param
-    when "near"
-      resample_option = " -rn "
-    when "bilinear"
-      resample_option = " -rb "
-    when "cubic"
-      resample_option = " -rc "
-    when "cubicspline"
-      resample_option = " -rcs "
-    when "lanczos" #its very very slow
-      resample_option = " -rn "
-    else
-      resample_option = " -rn"
-    end
-    
-    use_mask = params[:use_mask]
-    if @map.gcps.hard.size.nil? || @map.gcps.hard.size < 3
-      render :json => { :errors => [{:title => "Not enough gcps", :detail => "Map needs at least 3 control points to rectify"}] },:status => :unprocessable_entity
-      return false
-    end
     if @map.status == :warping
       render :json => { :errors => [{:title => "Map busy", :detail => "Map currently being rectified. Try again later."}] },:status => :unprocessable_entity
       return false
     end
      
-    if @map.warp!(resample_option, transform_option, use_mask)
+    if warp_map
       @map.clear_cache
       render json: @map
     else
       render json: { errors: [{ title: "Rectification failed", detail: "GDAL could not rectify the map." }] },
              status: :unprocessable_entity
     end
+  rescue Map::InsufficientControlPoints => error
+    render json: { errors: [{ title: "Not enough gcps", detail: error.message }] }, status: :unprocessable_entity
   end
 
   #post saves the mask

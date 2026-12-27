@@ -776,10 +776,10 @@ ja:
       flash: "地図を更新しました。現在の状態："
     rectify_main:
       being_rectified_error: "申し訳ありませんが、この地図は現在別の場所で整形されています。後でもう１度お願いします。"
-      not_enough_points: "申し訳ありませんが、この地図を整形するためには少なくとも3つの基準点が必要です。"
+      not_enough_points: この変換には基準点が最低%{minimum}点必要です。あと%{missing}点追加してください。
       rectified_success: "地図を整形しました。"
     save_mask_and_warp:
-      masked_needs_more_points: 地図をマスクしましたが、この地図を整形するためには基準点を追加する必要があります。整形タブをクリックして基準点を増やしてください。
+      masked_needs_more_points: 地図をマスクしました。%{reason}
       masked_warp_failed: マスクを保存しましたが、この地図は現在別の場所で整形されているため適用できません。後でもう１度お願いします。
       masked_warped: 地図のマスクと整形が完了しました。
     show:

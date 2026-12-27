@@ -68,6 +68,14 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
       assert_in_delta lat, point.lat, 0.00022
     end
 
+    click_link 'advancedLink'
+    find('select[name="transform_options"] option[value="p3"]').select_option
+    find('#warp_button').click
+    assert_selector '#gcp_notice', text: 'This transformation needs at least 10 control points. Add 6 more.'
+    assert_equal :available, map.reload.status
+    assert_not File.exist?(map.warped_filename)
+
+    find('select[name="transform_options"] option[value="auto"]').select_option
     find('#warp_button').click
     assert_text 'Map rectified.', wait: 20
 

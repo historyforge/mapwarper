@@ -788,11 +788,11 @@ en:
       flash: 'Map changed. New Status: '
     rectify_main:
       being_rectified_error: Sorry, the map is currently being rectified somewhere else, please try again later.
-      not_enough_points: Sorry, the map needs at least three control points to be able to rectify it
+      not_enough_points: This transformation needs at least %{minimum} control points. Add %{missing} more.
       rectified_success: Map rectified.
       rectified_failure: GDAL could not rectify the map.
     save_mask_and_warp:
-      masked_needs_more_points: Map masked, but it needs more control points to rectify. Click the Rectify tab to add some.
+      masked_needs_more_points: Map masked. %{reason}
       masked_warp_failed: Mask saved, but not applied as the map is currently being rectified somewhere else, please try again later.
       masked_warped: Map masked and rectified.
     show:

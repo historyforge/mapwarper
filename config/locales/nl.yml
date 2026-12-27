@@ -776,10 +776,10 @@ nl:
       flash: 'Kaart gewijzigd. Nieuwe status:'
     rectify_main:
       being_rectified_error: Sorry, deze kaart wordt momenteel al gegeorefereerd. Probeer het later opnieuw.
-      not_enough_points: Sorry, er zijn ten minste drie controlepunten nodig om de kaart te kunnen georefereren.
+      not_enough_points: Deze transformatie vereist minstens %{minimum} controlepunten. Voeg er nog %{missing} toe.
       rectified_success: Kaart gegeorefereerd.
     save_mask_and_warp:
-      masked_needs_more_points: De kaart is uitgesneden, maar er zijn meer controlepunten nodig om hem te georefereren. Klik op het tabblad Georefereren om punten toe te voegen.
+      masked_needs_more_points: Kaart uitgesneden. %{reason}
       masked_warp_failed: De selectie is opgeslagen maar nog niet toegepast, omdat de kaart momenteel gegeorefereerd wordt. Probeer het later opnieuw.
       masked_warped: Kaart uitgesneden en gegeorefereerd.
     show:
