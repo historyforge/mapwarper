@@ -82,6 +82,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
 
     visit export_map_path(map)
     assert_link 'Download rectified GeoTiff'
+    assert_kml_export(map.title)
     assert_josm_copy(wms_map_path(map))
     template = find('.export-tab-container').text[%r{/maps/tile/\d+/\{z\}/\{x\}/\{y\}\.png}]
     assert_equal "/maps/tile/#{map.id}/{z}/{x}/{y}.png", template
@@ -102,6 +103,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert mosaic.is_visible?
 
     within('#wooTabs') { click_link 'Export', exact: true }
+    assert_kml_export(mosaic.name)
     assert_josm_copy(wms_layer_path(mosaic))
     capabilities_url = find_link('WMS Capabilities URL')[:href]
     assert_anonymous_mosaic_wms(capabilities_url, mosaic.name)
@@ -176,6 +178,27 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
       })(...arguments)
     JS
     viewport.click(x: x, y: y, offset: :center)
+  end
+
+  def assert_kml_export(title)
+    url = find_link('Download KML file')[:href]
+    result = page.evaluate_async_script(<<~JS, url)
+      const [url, done] = arguments;
+      async function readKml(href) {
+        const response = await fetch(href, { credentials: 'omit' });
+        if (!response.ok) throw new Error(response.status + ' ' + href);
+        return new DOMParser().parseFromString(await response.text(), 'application/xml');
+      }
+      readKml(url).then(async root => {
+        const tile = await readKml(root.querySelector('NetworkLink > Link > href').textContent);
+        done({
+          title: root.querySelector('Document > name').textContent,
+          image: tile.querySelector('GroundOverlay > Icon > href').textContent
+        });
+      }).catch(error => done({ fetchError: String(error) }));
+    JS
+    assert_equal title, result['title'], result.inspect
+    assert_anonymous_raster(result.fetch('image'))
   end
 
   def assert_josm_copy(endpoint)

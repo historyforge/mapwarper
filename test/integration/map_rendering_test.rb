@@ -104,6 +104,31 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'localized map and mosaic KML exports serve regional overlays over HTTPS' do
+    @map.update!(bbox: '-2,-2,0,2')
+    @layer.update!(bbox: '-2,-2,2,2', depicts_year: '1900')
+    https!
+    admin = create(:admin)
+    post user_session_path, params: { user: { email: admin.email, password: 'password' } }
+    exports = [export_map_path(@map, locale: :nl), export_layer_path(@layer, locale: :ja)].map do |path|
+      get path
+      assert_response :success
+      assert_select('.export-tab-container a[href*=".kml"]', count: 1).first['href']
+    end
+
+    reset! # Google Earth fetches the export and its linked resources anonymously.
+    map = fetch_kml(exports.first)
+    assert_equal @map.title, map.at_xpath('//Document/name').text
+    assert_nil map.at_xpath('//TimeStamp')
+    assert_kml_overlay(map, [-2, -2, 0, 2], WEST)
+
+    mosaic = fetch_kml(exports.last)
+    assert_equal @layer.name, mosaic.at_xpath('//Document/name').text
+    assert_equal '1900', mosaic.at_xpath('//NetworkLink/TimeStamp/when').text
+    tile = assert_kml_overlay(mosaic, [-2, -2, 2, 2], EAST)
+    assert_equal '1900', tile.at_xpath('//GroundOverlay/TimeStamp/when').text
+  end
+
   test 'multi-mosaic WMS advertises and serves public mosaics only' do
     url = "/layers/#{@layer.id}/wms2"
     get url, params: GET_MAP.merge('REQUEST' => 'GetCapabilities')
@@ -276,6 +301,45 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def fetch_kml(url)
+    assert_equal 'https', URI(url).scheme
+    get url
+    assert_response :success
+    assert_equal 'application/vnd.google-earth.kml+xml', response.media_type
+    doc = Nokogiri::XML(response.body, &:strict)
+    assert_equal 'http://www.opengis.net/kml/2.2', doc.root.namespace.href
+    doc.remove_namespaces!
+    doc.xpath('//Region').each do |region|
+      assert_equal %w[LatLonAltBox Lod], region.element_children.map(&:name)
+    end
+    doc.xpath('//Link').each do |link|
+      assert_equal %w[href viewRefreshMode], link.element_children.map(&:name)
+      assert_equal 'onRegion', link.at_xpath('viewRefreshMode').text
+    end
+    doc
+  end
+
+  def assert_kml_overlay(root, bounds, right_color)
+    tile = fetch_kml(root.at_xpath('//NetworkLink/Link/href').text)
+    links = tile.xpath('//NetworkLink/Link/href')
+    assert_equal 4, links.size
+    assert_equal '1', tile.at_xpath('//GroundOverlay/drawOrder').text
+    image = tile.at_xpath('//GroundOverlay/Icon/href').text
+    assert_equal 'https', URI(image).scheme
+    query = Rack::Utils.parse_query(URI(image).query)
+    assert_equal 'EPSG:4326', query.fetch('srs')
+    assert_equal bounds, query.fetch('bbox').split(',').map(&:to_f)
+    get image
+    assert_png_pixel(WEST, 64)
+    assert_png_pixel(right_color, 192)
+
+    child = fetch_kml(links.last.text)
+    assert_equal '2', child.at_xpath('//GroundOverlay/drawOrder').text
+    get child.at_xpath('//GroundOverlay/Icon/href').text
+    assert_png_pixel(right_color, 128)
+    tile
+  end
 
   def sign_in_owner
     owner = create(:admin)
