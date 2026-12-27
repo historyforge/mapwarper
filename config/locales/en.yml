@@ -30,6 +30,9 @@ en:
               already_has_map: already has this map
         map:
           error_url: is invalid or inaccessible
+          cannot_replace: cannot be replaced by updating a map
+          conflicting_upload: cannot be combined with a file upload
+          conversion_failed: could not be converted to a verified source TIFF
           filename_not_unique: is already being used
         my_map:
           attributes:
@@ -791,6 +794,7 @@ en:
     show:
       loaded_html: Map has successfully loaded, page will automatically refresh in a couple of seconds <a href='%{href}'>Click here</a> if you don't want to wait.
       loading: Loading map...
+      metadata_only: This map has metadata only. No image was supplied.
       login_notice: You may need to %s to start editing the map
       login_notice_link: log in
       not_found: Map not found

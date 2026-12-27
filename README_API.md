@@ -2379,7 +2379,10 @@ The body of the request should be in JSON-API format with the following attribut
 | metadata_lat        | integer or string |                                                | numeric                                                |                    |
 | metadata_lon        | integer or string |                                                | numeric                                                |                    |
 
-Then either:
+A title-only or metadata-only request creates an `unloaded` map (HTTP 201).
+To create an `available` map, supply one of the two image sources below.
+An inaccessible URL or failed image conversion returns HTTP 422 and creates
+no map. Images cannot be attached or replaced through the update endpoint.
 
 |    Name    |  Type  |      Description      |               Notes               |     |
 | ---------- | ------ | --------------------- | --------------------------------- | --- |

@@ -59,7 +59,7 @@ class MapsController < ApplicationController
         format.html { redirect_to(@map) }
         format.xml  { render :xml => @map, :status => :created, :location => @map }
       else
-        format.html { render :action => "new", :layout =>'application' }
+        format.html { render :new, layout: "application", status: :unprocessable_entity }
         format.xml  { render :xml => @map.errors, :status => :unprocessable_entity }
       end
     end

@@ -21,18 +21,15 @@ FactoryBot.define do
       "100x70map_#{n}.png"
     end 
     
-     after(:build) { | map |
-      map.stubs(:setup_image).returns(true)
-      map.stubs(:save_dimensions).returns(:available)
-    
-      map.filename = "100x70map.png.tif" # set during setup_image
-      map.width = 100 # set during save_dims
-      map.height = 70 # set during save_dims
+    after(:build) { | map |
+      map.filename = "100x70map.png.tif"
+      map.width = 100
+      map.height = 70
     }
   
   end
   
-  #stub initial conversion (loading up via paperclip, conversion to tiff)
+  # Existing records backed by the shared test source TIFF.
   factory :inited_map, :parent => :basic_map do
     upload_file_name { '100x70map.png' }
     upload_content_type { 'image/png' }
@@ -40,12 +37,9 @@ FactoryBot.define do
     status { :available }
 
     after(:build) { | map |
-      map.stubs(:setup_image).returns(true)
-      map.stubs(:save_dimensions).returns(:available)
-    
-      map.filename = "100x70map.png.tif" # set during setup_image
-      map.width = 100 # set during save_dims
-      map.height = 70 # set during save_dims
+      map.filename = "100x70map.png.tif"
+      map.width = 100
+      map.height = 70
     }
     
     #to create gcps at same time   
@@ -69,12 +63,9 @@ FactoryBot.define do
     status { :available }
 
     after(:build) { | map |
-      map.stubs(:setup_image).returns(true)
-      map.stubs(:save_dimensions).returns(:available)
-    
-      map.filename = "100x70map_0.png.tif" # set during setup_image
-      map.width = 100 # set during save_dims
-      map.height = 70 # set during save_dims
+      map.filename = "100x70map_0.png.tif"
+      map.width = 100
+      map.height = 70
     }
   end
   

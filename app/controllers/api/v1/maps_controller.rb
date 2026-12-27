@@ -34,8 +34,6 @@ class Api::V1::MapsController < Api::V1::ApiController
   end
 
   def update
-    update_params = map_params.extract!(:upload, :upload_url)
-
     if @map.update(map_params)
       render :json => @map
     else

@@ -24,14 +24,3 @@ def valid_geographic_bounds?(values)
   values.size == 4 && -180 <= west && west < east && east <= 180 &&
     -90 <= south && south < north && north <= 90
 end
-
-def raster_bands(filename)
-  # JPEG comments may contain arbitrary bytes. Only request the raster structure.
-  output, error, status = Open3.capture3("#{GDAL_PATH}gdalinfo", "-json", "-nomd", "-noct", filename)
-  raise "gdalinfo failed for #{filename}: #{error}" unless status.success?
-
-  bands = JSON.parse(output).fetch("bands")
-  raise "No raster bands in #{filename}" if bands.empty?
-
-  bands
-end

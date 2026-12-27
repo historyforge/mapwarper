@@ -56,3 +56,6 @@ vendor/bundle
 
 #test files
 test/test_files/*
+
+# Private originals retained after failed raster conversion
+/storage/failed_uploads/

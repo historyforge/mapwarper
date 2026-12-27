@@ -124,6 +124,21 @@ bundle exec ruby -Itest test/integration/map_rendering_test.rb
 Run the endpoint tests with the renderer running, a configured test database,
 and GDAL on PATH. GDAL is still required for rectification and tile indexes.
 
+## Source image conversion
+
+New uploads become available after GDAL creates the source TIFF and verifies
+its dimensions, bands and overview checksums. Back up the source directory
+together with the database. Use each map's `filename` to locate its TIFF.
+New TIFFs use unique generated names. Existing paths remain unchanged.
+
+On conversion failure, the application records the error and the path of
+the original bytes in the server log. The recovery directory defaults to
+`storage/failed_uploads`. Set `MAPWARPER_FAILED_UPLOADS` to a private,
+persistent directory writable by both web and import workers. Keep it
+outside the web root and on storage with space independent of the TIFF
+volume so a full volume still permits recovery. Review retained originals
+and remove them after recovery. The application does not expire them.
+
 ## Repairing mosaic indexes
 
 Use GDAL with `ogrinfo -json -features` support (tested on 3.10.3). After a

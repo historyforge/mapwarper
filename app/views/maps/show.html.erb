@@ -20,6 +20,8 @@
 
   </div>
 
+<% elsif !@map.upload? %>
+  <p id="metadata-only"><%= t('.metadata_only') %></p>
 <% else %>
 
   <div id="loading">

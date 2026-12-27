@@ -30,7 +30,9 @@ class Map < ActiveRecord::Base
   validates_length_of :date_depicted, :maximum => 4,:allow_nil => true, :allow_blank => true
   validates_numericality_of :date_depicted, :if => Proc.new {|c| not c.date_depicted.blank?}
   validates_uniqueness_of :unique_id, :allow_nil => true, :allow_blank => true
-  validate :unique_filename, :on => :create
+  validate :unique_filename, on: :create
+  validate :validate_upload, on: :create
+  validate :prevent_reupload, on: :update
   
   acts_as_taggable
   has_many :comments, as: :commentable, dependent: :destroy
@@ -54,9 +56,10 @@ class Map < ActiveRecord::Base
   attr_accessor :upload_url
 
   after_initialize :default_values
-  before_create :download_remote_image, :if => :upload_url_provided?
-  before_create :save_dimensions
-  after_create :setup_image
+  before_validation :download_remote_image, on: :create, if: -> { upload_url.present? }
+  before_create :setup_image, if: -> { upload.queued_for_write.key?(:original) }
+  after_create_commit :remove_converted_upload
+  after_rollback :remove_uncommitted_source, on: :create
   after_create :update_user_counts
   # Capture membership before dependent destruction removes the join rows.
   before_destroy(prepend: true) { @affected_layer_ids = layers.ids }
@@ -83,153 +86,81 @@ class Map < ActiveRecord::Base
     end
   end
   
-  def upload_url_provided?
-    !self.upload_url.blank?
+  def validate_upload
+    if upload_file_name.present? && filename.blank? && !upload.queued_for_write.key?(:original)
+      errors.add(:upload, :blank)
+    end
   end
-  
+
+  def prevent_reupload
+    if upload.queued_for_write.key?(:original) || will_save_change_to_upload_file_name? || upload_url.present?
+      errors.add(:upload, :cannot_replace)
+    end
+  end
+
   def download_remote_image
-    img_upload = do_download_remote_image
-    unless img_upload
-      errors.add(:upload_url, :error_url)  #(en.activerecord.errors.models.map.error_url)
-      return false
+    if upload.queued_for_write.key?(:original)
+      errors.add(:upload_url, :conflicting_upload)
+      return
     end
-    self.upload = img_upload
- 
-    self.source_uri  = source_uri.blank? ? upload_url : source_uri
-    
-    if Map.find_by_source_uri(upload_url)
+    if Map.exists?(source_uri: upload_url)
       errors.add(:filename, :filename_not_unique)
-      return false
+      return
     end
-    
-  end
-  
-  def do_download_remote_image
-    begin
-      io = URI.parse(upload_url).open
+
+    uri = URI.parse(upload_url)
+    unless uri.is_a?(URI::HTTP) && uri.path.present? && !uri.path.end_with?('/')
+      errors.add(:upload_url, :error_url)
+      return
+    end
+
+    uri.open do |io|
       def io.original_filename
-        filename =  base_uri.path.split('/').last
-        
-        if  !filename.blank?
-          basename = File.basename(filename,File.extname(filename)) + '_'+('a'..'z').to_a.shuffle[0,8].join
-          extname = File.extname(filename)
-          filename = basename + extname
-        end
-        
-        filename
+        ext = File.extname(base_uri.path)
+        "#{File.basename(base_uri.path, ext)}_#{SecureRandom.hex(4)}#{ext}"
       end
-      io.original_filename.blank? ? nil : io
-    rescue => e
-      logger.debug "Error with URL upload"
-      logger.debug e
-      return false
+      self.upload = io
     end
+    self.source_uri = upload_url if source_uri.blank?
+    self.upload_url = nil
+  rescue URI::InvalidURIError, OpenURI::HTTPError, SocketError, Timeout::Error, SystemCallError, OpenSSL::SSL::SSLError, EOFError => error
+    logger.warn("Remote map download failed: #{error.class}")
+    errors.add(:upload_url, :error_url)
   end
-   
-  def save_dimensions
-    if ["image/jp2","image/jpeg", "image/tiff", "image/png", "image/gif", "image/bmp"].include?(upload.content_type.to_s)      
-      tempfile = upload.queued_for_write[:original]
-      unless tempfile.nil?
-        geometry = Paperclip::Geometry.from_file(tempfile)
-        self.width = geometry.width.to_i
-        self.height = geometry.height.to_i
-      end
-    end
-    self.status = :available
-  end
-  
-  #this gets the upload, detects what it is, and converts to a tif, if necessary.
-  #Although an uploaded tif with existing geo fields may confuse things
+
   def setup_image
-    logger.info "setup_image "
-    self.filename = upload.original_filename
-    save!
-    if self.upload?
-      
-      if  defined?(MAX_DIMENSION) && (width > MAX_DIMENSION || height > MAX_DIMENSION)
-        logger.info "Image is too big, so going to resize "
-        if width > height
-          dest_width = MAX_DIMENSION
-          dest_height = (dest_width.to_f /  width.to_f) * height.to_f
-        else
-          dest_height = MAX_DIMENSION
-          dest_width = (dest_height.to_f /  height.to_f) * width.to_f
-        end
-        self.width = dest_width
-        self.height = dest_height
-        save!
-        outsize = ["-outsize", dest_width.to_i, dest_height.to_i]
-      else
-        outsize = []
-      end
-      
-      orig_ext = File.extname(self.upload_file_name).to_s.downcase
-      
-      tiffed_filename = (orig_ext == ".tif" || orig_ext == ".tiff")? self.upload_file_name : self.upload_file_name + ".tif"
-      tiffed_file_path = File.join(maps_dir , tiffed_filename)
-      
-      logger.info "We convert to tiff"
-
-      #for those greyscale or black and white images with one band
-      bands  = []
-      source_bands = raster_bands(upload.path)
-      if source_bands.size == 1
-        if source_bands.first.fetch("colorInterpretation") == "Palette"
-          bands = ["-expand", "rgb"]
-        else
-          #if it has one band and grey scale, we need to convert e.g convert grey1band.jpg -type TrueColor  rgb3band.jpg
-          command = ["mogrify" , "-type",  "TrueColor", self.upload.path ]
-          logger.info command
-          c_stdin, c_stdout, c_stderr = Open3::popen3(*command)
-      
-          c_out = c_stdout.readlines.to_s
-          c_err = c_stderr.readlines.to_s
-          if c_stderr.readlines.empty? && c_err.size > 0
-            logger.error "Error with convert one band script "+ c_err.inspect
-            logger.error "output = "+c_out
-          end
-
-        end
-      end
-      
-      #transparent pngs may cause issues, so let's remove the alpha band
-      if source_bands.size == 4 && orig_ext == ".png"
-        bands = ["-b", "1", "-b", "2", "-b", "3"]
-      end
-      
-      command  = ["#{GDAL_PATH}gdal_translate", self.upload.path, outsize, bands, "-co", "COMPRESS=DEFLATE", "-co",  "PHOTOMETRIC=RGB", "-co", "PROFILE=BASELINE", tiffed_file_path].reject(&:empty?).flatten
-      logger.info command
-      ti_stdin, ti_stdout, ti_stderr =  Open3::popen3( *command )
-      logger.info ti_stdout.readlines.to_s
-      logger.info ti_stderr.readlines.to_s
-      
-
-      command = ["#{GDAL_PATH}gdaladdo", "-r", "average", tiffed_file_path, "2", "4", "8", "16", "32", "64" ]
-      o_stdin, o_stdout, o_stderr = Open3::popen3(*command)
-      logger.info command
-      
-      o_out = o_stdout.readlines.to_s
-      o_err = o_stderr.readlines.to_s
-      if o_stderr.readlines.empty? && o_err.size > 0
-        logger.error "Error gdal overview script" + o_err.inspect
-        logger.error "output = "+o_out
-      end
-      
-      self.filename = tiffed_filename
-      
-      #now delete the original
-      logger.debug "Deleting uploaded file, now it's a usable tif"
-      if File.exist?(self.upload.path)
-        logger.debug "deleted uploaded file"
-        File.delete(self.upload.path)
-      end
-      
-    end
-    self.map_type = :is_map
-    self.rough_state = :step_1
-    save!
+    source = upload.queued_for_write.fetch(:original).path
+    # Keep generated files independent of user filenames and other transactions.
+    name = "#{SecureRandom.uuid}.tif"
+    destination = File.join(maps_dir, name)
+    self.width, self.height = SourceTiff.new(source).install(destination)
+    @installed_source = destination
+    self.filename = name
+    self.status = :available
+  rescue SourceTiff::Error, SystemCallError, JSON::ParserError, KeyError => error
+    directory = ENV.fetch('MAPWARPER_FAILED_UPLOADS') { Rails.root.join('storage', 'failed_uploads') }
+    FileUtils.mkdir_p(directory, mode: 0o700)
+    recovery = File.join(directory, name.delete_suffix('.tif') + '.original')
+    File.open(recovery, 'wb', 0o600) { |file| IO.copy_stream(source, file) }
+    logger.error("Map upload #{upload_file_name.inspect} retained at #{recovery}: #{error.message}")
+    errors.add(:upload, :conversion_failed)
+    raise ActiveRecord::RecordInvalid, self
   end
-  
+
+  private def remove_converted_upload
+    return unless @installed_source
+
+    File.delete(upload.path)
+    @installed_source = nil
+  end
+
+  private def remove_uncommitted_source
+    return unless @installed_source
+
+    File.delete(@installed_source)
+    @installed_source = nil
+  end
+
   #paperclip plugin deletes the images when model is destroyed
   def delete_images
     logger.info "Deleting map images"

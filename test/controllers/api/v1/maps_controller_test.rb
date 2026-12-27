@@ -4,7 +4,6 @@ class MapsControllerTest < ActionController::TestCase
   include Devise::Test::ControllerHelpers
   tests  Api::V1::MapsController
 
-  Paperclip::DataUriAdapter.register #enable this in the test environment as we use that to mock tests
   
   setup do
     @map = FactoryBot.create(:available_map)
