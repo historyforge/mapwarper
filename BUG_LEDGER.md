@@ -8,7 +8,7 @@ Review through `0c788ec` on local `master`, December 27, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| 1,288 missing rectified TIFF errors across 25 maps | These maps were warped and their files existed at the later inspection. Compare failure times with first rectification, rewarping and file replacement. A later file check cannot establish availability during the request. |
+| Transformation-specific point requirements | The web and API controllers check only for three hard control points. Second-order polynomial warps need at least six and third-order warps need ten. GDAL rejects insufficient inputs, but the user gets a generic failure. See map 2557 below. |
 | 1,655 missing mosaic index errors across eight mosaics | Three were empty of rectified sheets at inspection. Five hidden census mosaics had a rectified member each. Check the restored indexes and membership history before attributing every error to empty mosaics. See the repair list below. |
 | 1,111 truncated WMS URLs | They end at `srs=EPSG` and match the beginning of KML imagery links. The client responsible remains unknown. Check referrers and user agents if these recur after rollout. |
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
@@ -24,12 +24,23 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 |---|---:|---|
 | Maps still unrectified at inspection | 16,381 | 16,375 literal XYZ templates, one incomplete tile URL and five direct WMS requests. See `93f3697`. |
 | Maps subsequently deleted | 2,102 | 13 IDs. Inspect stale references during index reconciliation. Later deletion does not establish the cause of the earlier error. |
-| Rectified files present at later inspection | 1,288 | Open investigation above. |
+| Rectified files present at later inspection | 1,288 | 802 before first rectification and 486 after failed re-rectification. See below. |
 | Missing Elmira sheet 593 | 1,018 | Regenerate on the replacement host. |
 | Missing source TIFFs | 1,685 | Three filenames account for all errors. Four records need review. |
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 1,288 errors for files that existed at inspection
+
+Comparing the log timestamps for each map with its GDAL commands and audited status transitions separates two cases.
+
+* **802 errors across 24 maps** preceded their first recorded rectification. The files were created later. The unrectified imagery changes in `93f3697` cover this case.
+* **486 errors on Schdy County 1930 EDs Rotterdam (2557)** occurred on September 12 between 12:15:13 and 12:15:59 Eastern. The deployed code deleted the prior TIFF before running GDAL. Two third-order attempts with five control points failed. The first attempt changed the map from warped to available. A second-order attempt with six points started at 12:17:48 and restored warped status at 12:18:10. The error timestamps measure requests, not the exact duration of file absence.
+
+On master, `b8fa884` stages the replacement on the destination filesystem and renames it over the live TIFF only after successful processing. `81c147c` adds overview verification. This protects the file path during re-rectification. It does not make the file, database and mosaic index one atomic unit.
+
+Two temporary local probes used a synthetic raster and real GDAL and MapServer. The five-point failures preserved the previous file byte for byte and map WMS, mosaic WMS and XYZ served its pixels. A six-point second-order replacement succeeded. A separate successful warp returned the old pixels at three processing checkpoints and new pixels after replacement. These probes did not load-test concurrent writers.
 
 ## Application fixes
 
