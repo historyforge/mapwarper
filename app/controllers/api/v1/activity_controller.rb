@@ -8,7 +8,7 @@ class Api::V1::ActivityController < Api::V1::ApiController
     sort_order = "desc"
     sort_order = "asc" if params[:sort_order] == "asc"
     sort_key = %w(total_count map_count gcp_count gcp_update_count gcp_create_count gcp_destroy_count username user_id).detect{|f| f == (params[:sort_key])}
-    sort_key = sort_key || "total_count" if sort_order == "desc"
+    sort_key ||= "total_count"
   
     order_options = "#{sort_key} #{sort_order}"
 

@@ -51,7 +51,7 @@ class Api::V1::GcpsController < Api::V1::ApiController
     sort_order = "desc"
     sort_order = "asc" if index_params[:sort_order] == "asc"
     sort_key = %w(map_id created_at updated_at lat lon x y).detect{|f| f == (index_params[:sort_key])}
-    sort_key = sort_key || "updated_at" if sort_order == "desc"
+    sort_key ||= "updated_at"
     if sort_order == "desc"
       sort_nulls = " NULLS LAST"
     else

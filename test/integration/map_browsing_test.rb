@@ -93,12 +93,16 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     layer = create(:layer)
     get thumb_layer_path(layer)
     assert_redirected_to ActionController::Base.helpers.image_path('missing.png')
+    get wms_layer_path(layer), params: { request: 'GetLegendGraphic', service: 'WMS' }
+    assert_redirected_to ActionController::Base.helpers.image_path('missing.png')
     map = create(:available_map, public: false)
     layer.maps << map
     get thumb_layer_path(layer)
     assert_redirected_to ActionController::Base.helpers.image_path('private.png')
     map.update!(public: true)
     get thumb_layer_path(layer)
+    assert_redirected_to map.upload.url(:thumb)
+    get wms_layer_path(layer), params: { request: 'GetLegendGraphic', service: 'WMS' }
     assert_redirected_to map.upload.url(:thumb)
   end
 

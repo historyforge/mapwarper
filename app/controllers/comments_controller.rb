@@ -11,7 +11,7 @@ class CommentsController < ApplicationController
   def index
     @html_title = t('.title')
     sort_init 'created_at'
-    sort_update
+    sort_update %w[id created_at commentable_type user_id]
     @query = params[:query]
 
     @comments = Comment.order(sort_clause).paginate(:page => params[:page], :per_page => 30)

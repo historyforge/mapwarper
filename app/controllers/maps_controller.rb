@@ -128,7 +128,7 @@ class MapsController < ApplicationController
   def index
     sort_init('updated_at', {:default_order => "desc"})
     
-    sort_update
+    sort_update %w[id title issue_year updated_at created_at status]
     @show_warped = params[:show_warped]
     request.query_string.length > 0 ?  qstring = "?" + request.query_string : qstring = ""
     
@@ -216,7 +216,7 @@ class MapsController < ApplicationController
     
   def tag
     sort_init('updated_at', {:default_order => "desc"})
-    sort_update
+    sort_update %w[id title issue_year updated_at created_at status]
     @tags = params[:id] || params[:query]
     @query = @tags
     @html_title =  t('.title', :tags => @tags)
@@ -240,7 +240,7 @@ class MapsController < ApplicationController
     
   def geosearch
     sort_init 'updated_at'
-    sort_update
+    sort_update %w[id title issue_year updated_at created_at status]
     
     extents = [-165,-55,179,73] #world
 

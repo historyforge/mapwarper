@@ -12,7 +12,7 @@ class UsersController < ApplicationController
 
   def stats
     sort_init "total_count"
-    sort_update
+    sort_update %w[user_id username total_count gcp_count map_count gcp_update_count gcp_create_count gcp_destroy_count]
 
     @html_title = t('.title')
 
@@ -39,7 +39,7 @@ class UsersController < ApplicationController
   def index
     @html_title = t('.title')
     sort_init 'email'
-    sort_update
+    sort_update %w[id created_at updated_at login own_maps_count upload_filesize_sum provider email enabled confirmed_at]
     @query = params[:query]
     @field = %w(login email provider).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field
@@ -55,7 +55,7 @@ class UsersController < ApplicationController
     @group = Group.find(params[:group_id])
     @html_title = "Users in Group " + @group.id.to_s
     sort_init 'email'
-    sort_update
+    sort_update %w[id created_at updated_at login own_maps_count upload_filesize_sum provider email enabled confirmed_at]
     @query = params[:query]
     @field = %w(login email provider).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field

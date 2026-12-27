@@ -17,7 +17,7 @@
 #
 #   def list
 #     sort_init 'last_name'
-#     sort_update
+#     sort_update %w[first_name last_name]
 #     @items = Contact.find(:all, :conditions => sort_clause)
 #   end
 #
@@ -28,7 +28,7 @@
 #
 #   def list
 #     sort_init 'last_name'
-#     sort_update
+#     sort_update %w[first_name last_name]
 #     @contact_pages, @items = paginate(:contacts,
 #       :order_by => sort_clause,
 #       :per_page => 10)
@@ -90,23 +90,19 @@ module SortHelper
   # Updates the sort state. Call this in the controller prior to calling
   # sort_clause.
   #
-  def sort_update()
-    if params[:sort_key] && params[:sort_order]
-      sort = {:key => params[:sort_key], :order => params[:sort_order]}
-    elsif session[@sort_name]
-      sort = session[@sort_name]   # Previous sort.
-    else
-      sort = @sort_default
+  def sort_update(columns)
+    key = params.fetch(:sort_key, @sort_default.fetch(:key))
+    order = params.fetch(:sort_order, @sort_default.fetch(:order))
+    unless columns.include?(key) && order.is_a?(String) && %w[asc desc].include?(order.downcase)
+      raise ActionController::BadRequest, 'Invalid sort column or direction'
     end
-    session[@sort_name] = sort
+
+    session[@sort_name] = { key: key, order: order.downcase }
   end
 
-  # Returns an SQL sort clause corresponding to the current sort state.
-  # Use this to sort the controller's table items collection.
-  #
-  def sort_clause()
-    result = session[@sort_name][:key] + ' ' + session[@sort_name][:order]
-    result if result =~ /^[\w_]+ (asc|desc)$/i  # Validate sort.
+  def sort_clause
+    sort = session.fetch(@sort_name)
+    "#{sort.fetch(:key)} #{sort.fetch(:order)}"
   end
 
   # Returns a link which sorts by the named column.

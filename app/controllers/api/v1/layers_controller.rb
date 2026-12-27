@@ -105,7 +105,7 @@ def index
   sort_order = "desc"
   sort_order = "asc" if index_params[:sort_order] == "asc"
   sort_key = %w(name created_at updated_at percent).detect{|f| f == (index_params[:sort_key])}
-  sort_key = sort_key || "updated_at" if sort_order == "desc"
+  sort_key ||= "updated_at"
   if sort_order == "desc"
     sort_nulls = " NULLS LAST"
   else

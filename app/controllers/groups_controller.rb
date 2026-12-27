@@ -15,7 +15,7 @@ class GroupsController < ApplicationController
   def index
     @html_title = "Browse Groups"
     sort_init 'id'
-    sort_update
+    sort_update %w[id name creator updated_at]
     @query = params[:query]
     @field = %w(name description).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field

@@ -13,7 +13,7 @@ class Api::V1::UsersController < Api::V1::ApiController
     sort_order = "desc"
     sort_order = "asc" if index_params[:sort_order] == "asc"
     sort_key = %w(login email created_at enabled provider).detect{|f| f == (index_params[:sort_key])}
-    sort_key = sort_key || "updated_at" if sort_order == "desc"
+    sort_key ||= "updated_at"
 
     order_options = "#{sort_key} #{sort_order}"
 

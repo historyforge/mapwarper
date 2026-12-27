@@ -73,7 +73,7 @@ class ImportsController < ApplicationController
 
   def maps
     sort_init('created_at', {:default_order => "desc"})
-    sort_update
+    sort_update %w[id title issue_year updated_at created_at status]
     if params[:sort_order] && params[:sort_order] == "desc"
       sort_nulls = " NULLS LAST"
     else

@@ -30,7 +30,7 @@ class LayersController < ApplicationController
   
   def geosearch
     sort_init 'updated_at'
-    sort_update
+    sort_update %w[id name depicts_year updated_at created_at maps_count rectified_maps_count percent]
 
     extents = [-165,-55,179,73] #world
 
@@ -120,8 +120,7 @@ class LayersController < ApplicationController
 
   def index
     sort_init('created_at', {:default_order => "desc"})
-    session[@sort_name] = nil  #remove the session sort as we have percent
-    sort_update
+    sort_update %w[id name depicts_year updated_at created_at maps_count rectified_maps_count percent]
     @query = params[:query]
     @field = %w(name description).detect{|f| f== (params[:field])}
     @field = "name" if @field.nil?
@@ -131,11 +130,9 @@ class LayersController < ApplicationController
     else
       conditions = nil
     end
-    if params[:sort_key] == "percent"
-      select = "*, round(rectified_maps_count::float / maps_count::float * 100) as percent"
-      conditions.nil? ? conditions = ["maps_count > 0"] : conditions.add_condition('maps_count > 0')
-    else
-      select = "*"
+    layers = Layer.where(conditions)
+    if params[:sort_key] == 'percent'
+      layers = layers.where('maps_count > 0').select('layers.*, round(rectified_maps_count::float / maps_count * 100) AS percent')
     end
 
     @year_min = Map.minimum(:issue_year).to_i - 1
@@ -167,12 +164,11 @@ class LayersController < ApplicationController
     map = params[:map_id]
     if !map.nil?
       @map = Map.find(map)
-      layer_ids = @map.layers.map(&:id)
-      @layers = Layer.where(id: layer_ids).where(conditions).select('*, round(rectified_maps_count::float / maps_count::float * 100) as percent').where(conditions).order(order_options).paginate(paginate_params)
+      @layers = layers.where(id: @map.layers.select(:id)).order(order_options).paginate(paginate_params)
       @html_title = t('.title_for_map', :map_id => @map.id)
       @page = "for_map"
     else
-      @layers = Layer.select(select).where(conditions).where(year_conditions).order(sort_clause + sort_nulls).paginate(paginate_params)
+      @layers = layers.where(year_conditions).order(order_options).paginate(paginate_params)
       @html_title = t('.title')
     end
    
