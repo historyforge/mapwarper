@@ -1,4 +1,6 @@
 class UsersController < ApplicationController
+  USER_SORT_COLUMNS = %w[id created_at updated_at login own_maps_count upload_filesize_sum disk_usage provider email enabled confirmed_at].freeze
+
   layout 'application'
   
   before_action :authenticate_user!, :only => [:show, :edit, :update]
@@ -39,7 +41,7 @@ class UsersController < ApplicationController
   def index
     @html_title = t('.title')
     sort_init 'email'
-    sort_update %w[id created_at updated_at login own_maps_count upload_filesize_sum provider email enabled confirmed_at]
+    sort_update USER_SORT_COLUMNS
     @query = params[:query]
     @field = %w(login email provider).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field
@@ -55,7 +57,7 @@ class UsersController < ApplicationController
     @group = Group.find(params[:group_id])
     @html_title = "Users in Group " + @group.id.to_s
     sort_init 'email'
-    sort_update %w[id created_at updated_at login own_maps_count upload_filesize_sum provider email enabled confirmed_at]
+    sort_update USER_SORT_COLUMNS
     @query = params[:query]
     @field = %w(login email provider).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field
@@ -63,7 +65,7 @@ class UsersController < ApplicationController
     else
       conditions = nil
     end
-    @users = @group.users.where(conditions).order(sort_clause).paginate(:page=> params[:page],
+    @users = @group.users.where(conditions).order("users.#{sort_clause}").paginate(:page=> params[:page],
       :per_page => 30)
     render :action => 'index'
   end

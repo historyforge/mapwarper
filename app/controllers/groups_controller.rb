@@ -1,5 +1,10 @@
 class GroupsController < ApplicationController
 
+  SORT_COLUMNS = {
+    'creator' => 'users.login', 'id' => 'groups.id',
+    'name' => 'groups.name', 'updated_at' => 'groups.updated_at'
+  }.freeze
+
   before_action :find_group, :only => [:show, :edit, :update, :destroy]
 
   before_action :authenticate_user!, :except => [:index]
@@ -14,8 +19,8 @@ class GroupsController < ApplicationController
 
   def index
     @html_title = "Browse Groups"
-    sort_init 'id'
-    sort_update %w[id name creator updated_at]
+    sort_init 'updated_at', default_order: 'desc'
+    sort_update SORT_COLUMNS.keys
     @query = params[:query]
     @field = %w(name description).detect{|f| f == (params[:field])}
     if @query && @query.strip.length > 0 && @field
@@ -24,7 +29,8 @@ class GroupsController < ApplicationController
       conditions = nil
     end
 
-    @groups = Group.where(conditions).order("updated_at DESC").paginate(:page => params[:page],:per_page => 20).includes(:groups_maps)
+    @groups = Group.eager_load(:creator).where(conditions).order(sort_clause(SORT_COLUMNS))
+                   .paginate(page: params[:page], per_page: 20)
   end
 
 

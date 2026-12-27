@@ -100,9 +100,11 @@ module SortHelper
     session[@sort_name] = { key: key, order: order.downcase }
   end
 
-  def sort_clause
+  def sort_clause(columns = nil)
     sort = session.fetch(@sort_name)
-    "#{sort.fetch(:key)} #{sort.fetch(:order)}"
+    key = sort.fetch(:key)
+    key = columns.fetch(key) if columns
+    "#{key} #{sort.fetch(:order)}"
   end
 
   # Returns a link which sorts by the named column.
