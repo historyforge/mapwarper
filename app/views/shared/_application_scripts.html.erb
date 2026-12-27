@@ -1,0 +1,5 @@
+<%# The shared bundle reads translations immediately, before DOM ready. %>
+<%= javascript_tag do %>
+  window.I18n = <%= raw json_escape(I18n.t!(:js).to_json) %>;
+<% end %>
+<%= javascript_include_tag 'application' %>

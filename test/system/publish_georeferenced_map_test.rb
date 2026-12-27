@@ -130,6 +130,21 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal %w[Northeast Northwest Southeast Southwest], map.gcps.order(:name).pluck(:name)
   end
 
+  test 'switching languages updates the control point tools in both map panes' do
+    map = upload_scan
+    visit warp_map_path(map)
+    assert_selector '#from_map [title^="Add Control Point"]'
+
+    %i[nl ja ca en].each do |locale|
+      find('.selected-locale').hover
+      find('.selective-locale', text: /\(#{locale}\)/i).click
+      assert_selector '.selected-locale', text: /\(#{locale}\)/i
+      title = I18n.t!('js.warp.add_gcp', locale: locale)
+      assert_selector "#from_map [title='#{title}']"
+      assert_selector "#to_map [title='#{title}']"
+    end
+  end
+
   private
 
   def upload_scan
