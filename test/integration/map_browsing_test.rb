@@ -18,6 +18,40 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     assert_equal ['Warped sheet', 'Published sheet'], css_select('#map_list .maplist_title a').map(&:text)
   end
 
+  test 'visitors can read mosaic comments and follow the login link' do
+    layer = create(:layer, is_visible: true)
+    layer.comments.create!(user: create(:user), comment: 'Sheet 2 covers the station.')
+
+    get comments_layer_path(layer)
+    assert_response :success
+    assert_select '.comment_text', text: 'Sheet 2 covers the station.'
+    assert_select 'textarea#comment_comment', count: 0
+    link = assert_select('a', text: 'Log in to add a comment', count: 1).first
+
+    get link['href']
+    assert_response :success
+    assert_select "form[action='#{user_session_path}']" do
+      assert_select 'input#user_email'
+      assert_select 'input#user_password'
+    end
+  end
+
+  test 'the mosaic comments tab offers login to visitors and a comment form to signed-in users' do
+    layer = create(:layer, is_visible: true)
+    get comments_layer_path(layer), xhr: true
+    assert_response :success
+    assert_select "a[href='#{new_user_session_path}']", text: 'Log in to add a comment'
+
+    sign_in create(:user)
+    get comments_layer_path(layer), xhr: true
+    assert_response :success
+    assert_select "form[action='#{comments_path}']" do
+      assert_select 'textarea#comment_comment'
+      assert_select "input[name='commentable[commentable_id]'][value='#{layer.id}']"
+      assert_select "input[name='commentable[commentable]'][value='Layer']"
+    end
+  end
+
   test 'changing map type from a mosaic returns the confirmation to the form' do
     sign_in create(:editor)
     layer = create(:layer_with_maps)
