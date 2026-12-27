@@ -667,7 +667,11 @@ ja:
       geotiff_link: 整形済みのGeoTIFFをダウンロードする
       header: "エクスポート"
       images_header: "画像"
-      josm_link: JOSM OpenStreetMap エディター
+      josm_template: JOSM 用 WMS テンプレート
+      josm_copy: テンプレートをコピー
+      josm_copied: コピーしました。
+      josm_manual: 選択したテキストを手動でコピーしてください。
+      josm_hint: この URL を JOSM の WMS 画像ソースとして貼り付けてください。波かっこで囲まれた部分はそのままにしてください。
       kml: KML
       kml_hint: "（Google Earthなどで使用できます）"
       kml_link: KMLファイルをダウンロードする

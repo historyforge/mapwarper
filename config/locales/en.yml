@@ -677,7 +677,11 @@ en:
       geotiff_link: Download rectified GeoTiff
       header: Export
       images_header: Images
-      josm_link: for JOSM OpenStreetMap Editor
+      josm_template: JOSM WMS template
+      josm_copy: Copy template
+      josm_copied: Template copied.
+      josm_manual: Copy the selected text manually.
+      josm_hint: Paste this URL into JOSM as a WMS imagery source. Leave the placeholders in braces unchanged.
       kml: KML
       kml_hint: "(for use in Google Earth, etc)"
       kml_link: Download KML file

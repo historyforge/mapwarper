@@ -15,6 +15,7 @@
 //= require jquery.ui.all
 
 //= require general
+//= require josm
 //= require jquery.history
 //= require i18n-translations
 //= require jquery-warper

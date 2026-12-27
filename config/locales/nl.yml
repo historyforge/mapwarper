@@ -667,7 +667,11 @@ nl:
       geotiff_link: Download gegeorefereerde GeoTiff
       header: Export
       images_header: Afbeeldingen
-      josm_link: voor JOSM OpenStreetMap Editor
+      josm_template: WMS-sjabloon voor JOSM
+      josm_copy: Sjabloon kopiëren
+      josm_copied: Sjabloon gekopieerd.
+      josm_manual: Kopieer de geselecteerde tekst handmatig.
+      josm_hint: Plak deze URL in JOSM als WMS-bron. Laat de velden tussen accolades ongewijzigd.
       kml: KML
       kml_hint: "(om te gebruiken in Google Earth, etc.)"
       kml_link: Download KML file

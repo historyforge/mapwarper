@@ -15,11 +15,7 @@
 <h3><%= t('.services_header') %></h3>
 <ul>
   <li><%= t('.kml') %>: <%= link_to(t('.kml_link'),  map_url(:id => @map, :format => :kml)) %> <%= t('.kml_hint') %></li>
-  <li>
-    <% josm_url = url_for(wms_map_url(:id => @map)) + "?request=GetMap&version=1.1.1&styles=&format=image/png&srs={proj}&exceptions=application/vnd.ogc.session.inimage&width={width}&height={height}&BBOX={bbox}&" %>
-    <%= t('.wms') %>: <%= link_to(t('.wms_link'), url_for(wms_map_url(:id=>@map, :request => "GetCapabilities", :service => "WMS", :version => "1.1.1")) )%>
-    (<%= link_to t('.josm_link'), josm_url %>    )
-  </li>
+  <%= render 'shared/wms_export', wms_url: wms_map_url(@map, locale: nil) %>
   <li>
     <% tile_url = "#{tile_map_base_url(:id => @map.id)}/{z}/{x}/{y}.png" %>
     <%= t('.tiles') %>: <%= tile_url %>

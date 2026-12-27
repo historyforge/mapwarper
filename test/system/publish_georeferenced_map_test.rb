@@ -82,6 +82,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
 
     visit export_map_path(map)
     assert_link 'Download rectified GeoTiff'
+    assert_josm_copy(wms_map_path(map))
     template = find('.export-tab-container').text[%r{/maps/tile/\d+/\{z\}/\{x\}/\{y\}\.png}]
     assert_equal "/maps/tile/#{map.id}/{z}/{x}/{y}.png", template
 
@@ -101,6 +102,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert mosaic.is_visible?
 
     within('#wooTabs') { click_link 'Export', exact: true }
+    assert_josm_copy(wms_layer_path(mosaic))
     capabilities_url = find_link('WMS Capabilities URL')[:href]
     assert_anonymous_mosaic_wms(capabilities_url, mosaic.name)
 
@@ -174,6 +176,18 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
       })(...arguments)
     JS
     viewport.click(x: x, y: y, offset: :center)
+  end
+
+  def assert_josm_copy(endpoint)
+    field = find_field('JOSM WMS template')
+    assert_includes field.value, "#{endpoint}?"
+    click_button 'Copy template'
+    assert_selector '[role="status"]', text: 'Template copied.'
+    # Paste from the real browser clipboard, including on the AJAX-loaded mosaic tab.
+    page.execute_script("document.body.appendChild(document.createElement('textarea')).id = 'paste-check'")
+    target = find('#paste-check')
+    target.send_keys([:control, 'v'])
+    assert_equal field.value, target.value
   end
 
   def assert_anonymous_mosaic_wms(capabilities_url, title)

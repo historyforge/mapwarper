@@ -1904,3 +1904,18 @@ div.layer-maps-col {
   padding-top: 10px;
 }
 
+
+.josm-export {
+  margin: 0.6em 0;
+
+  .josm-template {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 60em;
+    margin: 0.3em 0;
+    font-family: monospace;
+  }
+
+  [role="status"] { margin-left: 0.5em; }
+}

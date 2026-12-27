@@ -75,6 +75,35 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'map and mosaic exports keep capabilities clickable and JOSM templates copyable' do
+    admin = create(:admin)
+    post user_session_path, params: { user: { email: admin.email, password: 'password' } }
+    assert_response :redirect
+
+    exports = [
+      [export_map_path(@map), wms_map_path(@map), [[WEST, 64]]],
+      [export_layer_path(@layer, locale: :nl), wms_layer_path(@layer), [[WEST, 64], [EAST, 192]]]
+    ]
+    exports.each do |page, endpoint, samples|
+      get page
+      assert_response :success
+      assert_empty css_select('a[href]').map { |a| CGI.unescape(a['href']) }.grep(/\{(?:proj|bbox|height|width)\}/)
+      template = assert_select('input[readonly].josm-template', count: 1).first['value']
+      assert_equal %w[bbox height proj width], template.scan(/\{(\w+)\}/).flatten.sort
+      assert template.start_with?("#{request.base_url}#{endpoint}?service=WMS&"), template
+      capabilities = assert_select('.export-tab-container a[href*="GetCapabilities"]', count: 1).first['href']
+
+      get capabilities
+      assert_response :success
+      assert_equal 'WMT_MS_Capabilities', Nokogiri::XML(response.body).root.name
+
+      { 'EPSG:4326' => '-2,-2,2,2', 'EPSG:3857' => '-222684,-222684,222684,222684' }.each do |srs, bbox|
+        get template.gsub('{proj}', srs).gsub('{width}', '256').gsub('{height}', '256').gsub('{bbox}', bbox)
+        samples.each { |color, x| assert_png_pixel(color, x) }
+      end
+    end
+  end
+
   test 'multi-mosaic WMS advertises and serves public mosaics only' do
     url = "/layers/#{@layer.id}/wms2"
     get url, params: GET_MAP.merge('REQUEST' => 'GetCapabilities')
