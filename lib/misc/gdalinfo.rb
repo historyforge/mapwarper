@@ -25,20 +25,13 @@ def valid_geographic_bounds?(values)
     -90 <= south && south < north && north <= 90
 end
 
-def raster_bands_count(filename)
-  stdin, stdout, sterr = Open3::popen3("#{GDAL_PATH}gdalinfo", "#{filename}")
-  info = stdout.readlines
-  bands = info.select{|line| line.encode("utf-8", replace: nil).match(/^Band\s\d/) }
+def raster_bands(filename)
+  # JPEG comments may contain arbitrary bytes. Only request the raster structure.
+  output, error, status = Open3.capture3("#{GDAL_PATH}gdalinfo", "-json", "-nomd", "-noct", filename)
+  raise "gdalinfo failed for #{filename}: #{error}" unless status.success?
 
-  bands.size
+  bands = JSON.parse(output).fetch("bands")
+  raise "No raster bands in #{filename}" if bands.empty?
+
+  bands
 end
-
-def has_palette_colortable?(filename)
-  stdin, stdout, sterr = Open3::popen3("#{GDAL_PATH}gdalinfo", "#{filename}")
-  info = stdout.readlines
-  bands = info.select{|line| line.encode("utf-8", replace: nil).match(/^Band\s\d/) }
-  first_band = bands.first
-
-  first_band.include?("ColorInterp=Palette")
-end
-

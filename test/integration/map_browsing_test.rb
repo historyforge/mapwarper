@@ -1,0 +1,72 @@
+require 'test_helper'
+
+class MapBrowsingTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+
+  test 'recent rectifications show public warped and published maps only' do
+    stub_request(:get, 'https://thinkwhere.wordpress.com/tag/mapwarper/feed/').to_return(
+      body: '<rss><channel><title>News</title><link>https://thinkwhere.wordpress.com/</link></channel></rss>'
+    )
+    create(:index_map, title: 'Published sheet', status: :published)
+    create(:index_map, title: 'Warped sheet', status: :warped)
+    create(:index_map, title: 'Private sheet', public: false, status: :warped)
+    create(:index_map, title: 'Pending sheet', status: :available)
+    create(:index_map, title: 'In progress', status: :warping)
+
+    get root_path
+    assert_response :success
+    assert_equal ['Warped sheet', 'Published sheet'], css_select('#map_list .maplist_title a').map(&:text)
+  end
+
+  test 'changing map type from a mosaic returns the confirmation to the form' do
+    sign_in create(:editor)
+    layer = create(:layer_with_maps)
+    map = layer.maps.first!
+    post map_type_map_path(map), params: { layerid: layer.id, map: { map_type: 'index' } }, xhr: true
+    assert_response :success
+    assert_equal 'Map has changed. Map type: index', response.body
+    assert_equal :index, map.reload.map_type
+  end
+
+  test 'the warped preview addresses the associated mosaic with its own id' do
+    layer = create(:layer_with_warped_maps, is_visible: true)
+    map = layer.maps.first!
+    %i[gcp_1 gcp_2 gcp_3].each { |point| create(point, map: map) }
+    get warped_map_path(map)
+    assert_response :success
+    assert_includes response.body, "var layers_array = [#{layer.id}]"
+    base = response.body.match(/var layer_baseurl = '([^']+)'/)[1]
+    assert_equal wms_layer_path(layer), "#{base}/#{layer.id}"
+  end
+
+  test 'empty and private mosaic thumbnails redirect to the actual placeholder assets' do
+    layer = create(:layer)
+    get thumb_layer_path(layer)
+    assert_redirected_to ActionController::Base.helpers.image_path('missing.png')
+    map = create(:available_map, public: false)
+    layer.maps << map
+    get thumb_layer_path(layer)
+    assert_redirected_to ActionController::Base.helpers.image_path('private.png')
+    map.update!(public: true)
+    get thumb_layer_path(layer)
+    assert_redirected_to map.upload.url(:thumb)
+  end
+
+  test 'JPEG comments containing non-UTF-8 bytes do not prevent RGB import' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'scan.jpg')
+      system('convert', Rails.root.join('test/fixtures/data/100x70map.png').to_s, path, exception: true)
+      jpeg = File.binread(path)
+      # Insert a Latin-1 JPEG comment immediately after the start-of-image marker.
+      jpeg.insert(2, "\xFF\xFE\x00\x06caf\xE9".b)
+      File.binwrite(path, jpeg)
+      File.open(path) do |file|
+        map = Map.create!(title: 'Scan', upload: file)
+        assert_equal :available, map.reload.status
+        output, error, status = Open3.capture3("#{GDAL_PATH}gdalinfo", '-json', map.unwarped_filename)
+        assert status.success?, error
+        assert_equal %w[Red Green Blue], JSON.parse(output).fetch('bands').pluck('colorInterpretation')
+      end
+    end
+  end
+end

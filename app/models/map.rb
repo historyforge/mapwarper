@@ -172,8 +172,9 @@ class Map < ActiveRecord::Base
 
       #for those greyscale or black and white images with one band
       bands  = []
-      if raster_bands_count(self.upload.path) == 1
-        if has_palette_colortable?(self.upload.path)
+      source_bands = raster_bands(upload.path)
+      if source_bands.size == 1
+        if source_bands.first.fetch("colorInterpretation") == "Palette"
           bands = ["-expand", "rgb"]
         else
           #if it has one band and grey scale, we need to convert e.g convert grey1band.jpg -type TrueColor  rgb3band.jpg
@@ -192,7 +193,7 @@ class Map < ActiveRecord::Base
       end
       
       #transparent pngs may cause issues, so let's remove the alpha band
-      if raster_bands_count(self.upload.path) == 4 && orig_ext == ".png"
+      if source_bands.size == 4 && orig_ext == ".png"
         bands = ["-b", "1", "-b", "2", "-b", "3"]
       end
       

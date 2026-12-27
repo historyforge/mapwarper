@@ -23,7 +23,7 @@ class LayersController < ApplicationController
 
 
   def thumb
-    redirect_to @layer.thumb
+    redirect_to helpers.image_path(@layer.thumb)
   end
 
   
@@ -471,7 +471,7 @@ class LayersController < ApplicationController
       )
       [result.body, result.content_type]
     end
-    expires_in 1.hour, public: true
+    expires_now
     send_data data, :type => content_type, :disposition => 'inline'
   end
 

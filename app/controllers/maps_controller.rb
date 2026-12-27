@@ -535,12 +535,8 @@ class MapsController < ApplicationController
     if Map::MAP_TYPE.include? map_type.to_sym
       @map.update_map_type(map_type)
     end
-    if Layer.exists?(params[:layerid].to_i)
-      @layer = Layer.find(params[:layerid].to_i)
-      @maps = @layer.maps.paginate(:per_page => 30, :page => 1, :order => :map_type)
-    end
-    
-    render :text => t('.flash', map_type: @map.map_type)
+
+    render plain: t('.flash', map_type: @map.map_type)
   end
 
   #pass in soft true to get soft gcps
@@ -746,7 +742,7 @@ class MapsController < ApplicationController
     data, content_type = Rails.cache.fetch(cache_key) do
       generate_wms_image(wms_parameters)
     end
-    expires_in 1.hour, public: true
+    expires_now
     send_data data, :type => content_type, :disposition => 'inline'
   end
 

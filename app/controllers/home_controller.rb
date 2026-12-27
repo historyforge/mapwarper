@@ -6,7 +6,7 @@ class HomeController < ApplicationController
     @html_title =  t('.title')
 
     @tags = Map.where(:public => true).tag_counts(:limit => 100)
-    @maps = Map.where(:public => true, :status => [2,3,4]).order(:updated_at =>  :desc).limit(3).includes(:gcps)
+    @maps = Map.are_public.warped.order(updated_at: :desc).limit(3).includes(:gcps)
     
     @layers = Layer.all.order(:updated_at => :desc).limit(3).includes(:maps)
 
@@ -40,7 +40,7 @@ class HomeController < ApplicationController
   private
   
   def get_news_feeds
-    @feeds = Rails.cache.fetch("mapwarper_news", :expires_in => 1.day.from_now) do 
+    @feeds = Rails.cache.fetch("mapwarper_news", expires_in: 1.day) do
       feeds = RssParser.run("https://thinkwhere.wordpress.com/tag/mapwarper/feed/")
       feeds[:items][0..2]
     end

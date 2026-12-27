@@ -116,6 +116,12 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       get tile
       assert_png_pixel(WEST, 128)
 
+      tag = response.headers.fetch('ETag')
+      assert_includes response.headers.fetch('Cache-Control'), 'no-cache'
+      get tile, headers: { 'If-None-Match' => tag }
+      assert_response :not_modified
+      assert_empty response.body
+
       without_renderer do
         get map_wms, params: GET_MAP
         assert_png_pixel(WEST, 64)
@@ -131,7 +137,8 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       assert_png_pixel(ORIGINAL, 64)
       get mosaic_wms, params: GET_MAP
       assert_png_pixel(ORIGINAL, 64)
-      get tile
+      get tile, headers: { 'If-None-Match' => tag }
+      refute_equal tag, response.headers.fetch('ETag')
       assert_png_pixel(ORIGINAL, 128)
     end
   end
@@ -142,10 +149,15 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       get mosaic_wms, params: GET_MAP
       assert_png_pixel(WEST, 64)
 
+      tag = response.headers.fetch('ETag')
+      assert_includes response.headers.fetch('Cache-Control'), 'no-cache'
+      get mosaic_wms, params: GET_MAP, headers: { 'If-None-Match' => tag }
+      assert_response :not_modified
+
       Time.stubs(:now).returns(edit_time)
       @layer.remove_map(@map.id)
 
-      get mosaic_wms, params: GET_MAP
+      get mosaic_wms, params: GET_MAP, headers: { 'If-None-Match' => tag }
       assert_png_pixel([0], 64, bands: [4])
       assert_png_pixel(EAST, 192)
 

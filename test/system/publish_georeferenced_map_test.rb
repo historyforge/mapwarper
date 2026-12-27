@@ -86,7 +86,8 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal "/maps/tile/#{map.id}/{z}/{x}/{y}.png", template
 
     # The tile at z=14/x=4710/y=6054 covers the center of the control points.
-    assert_anonymous_raster(template.sub('{z}', '14').sub('{x}', '4710').sub('{y}', '6054'))
+    map_tile = template.sub('{z}', '14').sub('{x}', '4710').sub('{y}', '6054')
+    assert_anonymous_raster(map_tile)
 
     visit new_layer_path
     fill_in 'layer_name', with: 'Ithaca mosaic'
@@ -102,6 +103,14 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     within('#wooTabs') { click_link 'Export', exact: true }
     capabilities_url = find_link('WMS Capabilities URL')[:href]
     assert_anonymous_mosaic_wms(capabilities_url, mosaic.name)
+
+    # A second editor moves the scan east, outside the tile cached by Chrome.
+    tile = "/mosaics/tile/#{mosaic.id}/14/4710/6054.png"
+    assert_anonymous_raster(tile)
+    map.gcps.each { |point| point.update!(lon: point.lon + 1) }
+    assert map.reload.warp!('-rn', '', false)
+    assert_equal 0, anonymous_raster(tile).fetch('visiblePixels')
+    assert_equal 0, anonymous_raster(map_tile).fetch('visiblePixels')
   end
 
   test 'an administrator can import control points from a CSV' do
@@ -213,6 +222,12 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
   end
 
   def assert_anonymous_raster(path)
+    result = anonymous_raster(path)
+    assert_operator result['visiblePixels'], :>, 1000
+    assert_operator result['colors'], :>, 10
+  end
+
+  def anonymous_raster(path)
     result = page.evaluate_async_script(<<~JS, path)
       const [url, done] = arguments;
       fetch(url, { credentials: 'omit' }).then(async response => {
@@ -248,7 +263,6 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal 200, result['httpStatus'], result.inspect
     assert_equal 'image/png', result['type']
     assert_equal [256, 256], result.values_at('width', 'height')
-    assert_operator result['visiblePixels'], :>, 1000
-    assert_operator result['colors'], :>, 10
+    result
   end
 end
