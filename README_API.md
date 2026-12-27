@@ -89,6 +89,8 @@ For more infomation about the JSON API format, please consult [http://jsonapi.or
 Things to watch out for (compared to the previous warper API) the JSON API has `data` as a root array, and the data for each feature are in an `attributes` array. The format also allows the system to include `relationships` (for example, including the layers with each map) and also shows `links` to various resources and contains pagination `meta` information.
 
 
+Rectified imagery links (tiles, WMS, KML and rectified downloads) are only included when the map is warped or published, or the mosaic contains rectified maps. Replace all three XYZ placeholders with integer coordinates. Zoom ranges from 0 to 30 and each axis runs from 0 through 2^z − 1. Invalid coordinates return HTTP 400.
+
 The GeoJSON is different in structure and also in that it encodes the geometry of features in GeoJSON format. It does not include relations or links or pagination information. For more information about the GeoJSON format see the GeoJSON site. [http://geojson.org/](http://geojson.org/)
 
 ## Authentication

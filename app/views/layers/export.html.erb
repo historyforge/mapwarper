@@ -1,14 +1,7 @@
 <div class="export-tab-container">
 <h2><%= t('.header') %></h2>
 <ul>
-  <%= render 'shared/wms_export', wms_url: wms_layer_url(@layer, locale: nil) %>
-  <li>
-  <% tile_url = "#{tile_layer_base_url(:id => @layer.id)}/{z}/{x}/{y}.png" %>
-    <%= t('maps.export.tiles') %>: <%= tile_url %>
-  </li>
-  <li>
-    KML: <%= link_to(t('maps.export.kml_link'), layer_url(:id => @layer, :format=>:kml)) %>
-  </li>
+  <%= render 'shared/imagery_exports', popup: false, resource: @layer if @layer.rectified_imagery? %>
   <li>
     <%= t('maps.export.bibliographic') %>:  <%= link_to t('maps.export.bibliographic'), "http://example.com" -%>
   </li>

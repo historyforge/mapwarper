@@ -1,0 +1,13 @@
+<% wms_url = polymorphic_url([:wms, resource], locale: nil) %>
+<% tile_url = resource.is_a?(Map) ? tile_map_base_url(resource, locale: nil) : tile_layer_base_url(resource, locale: nil) %>
+<li><%= link_to t('maps.export.kml_link'), polymorphic_url(resource, format: :kml, locale: nil) %> <%= t('maps.export.kml_hint') %></li>
+<li>
+  <%= t('maps.export.wms') %>:
+  <%= link_to t('maps.export.wms_link'), "#{wms_url}?service=WMS&request=GetCapabilities&version=1.1.1" %>
+</li>
+<% unless popup %>
+  <%= render 'shared/copy_template', kind: 'josm', label: t('maps.export.josm_template'),
+             template: "#{wms_url}?service=WMS&request=GetMap&version=1.1.1&layers=image&styles=&format=image/png&transparent=true&srs={proj}&width={width}&height={height}&BBOX={bbox}" %>
+<% end %>
+<%= render 'shared/copy_template', kind: 'tile', label: t('maps.export.tiles'),
+           template: "#{tile_url}/{z}/{x}/{y}.png" %>

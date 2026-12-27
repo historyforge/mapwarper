@@ -364,6 +364,8 @@ class Map < ActiveRecord::Base
     return [:warped, :published].include?(status)
   end
 
+  alias rectified_imagery? warped_or_published?
+
   def warped_published_and_public?
     return [:warped, :published].include?(status) && public?
   end

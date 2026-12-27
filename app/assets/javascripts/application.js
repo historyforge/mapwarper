@@ -15,7 +15,7 @@
 //= require jquery.ui.all
 
 //= require general
-//= require josm
+//= require copy_template
 //= require jquery.history
 //= require jquery-warper
 //= require layers

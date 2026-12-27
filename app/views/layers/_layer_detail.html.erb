@@ -57,7 +57,7 @@
         <%= link_to(t('layers.layer.kml'), layer_url(:id => layer, :format=>:kml)) %>
       <% end %>
       <div style="clear:both;"></div>
-      <%= render :partial => 'shared/export_window', :locals => {:layer => @layer} %>
+      <%= render 'shared/export_window', resource: @layer if @layer.rectified_imagery? %>
 
     </span>
   </td>

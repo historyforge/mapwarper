@@ -1,0 +1,12 @@
+<li class="export-template">
+  <label>
+    <strong><%= label %></strong>
+    <input class="<%= kind %>-template" type="text" readonly spellcheck="false" value="<%= template %>">
+  </label>
+  <button type="button" class="copy-template" data-success="<%= t('maps.export.template_copied') %>"
+          data-manual="<%= t('maps.export.template_manual') %>"><%= t('maps.export.copy_template') %></button>
+  <span role="status"></span>
+  <% if kind == 'josm' %>
+    <div><%= t('maps.export.josm_hint') %></div>
+  <% end %>
+</li>

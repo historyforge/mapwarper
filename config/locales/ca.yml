@@ -677,9 +677,9 @@ ca:
       header: Exportar
       images_header: Imatges
       josm_template: Plantilla WMS per al JOSM
-      josm_copy: Copia la plantilla
-      josm_copied: Plantilla copiada.
-      josm_manual: Copia manualment el text seleccionat.
+      copy_template: Copia la plantilla
+      template_copied: Plantilla copiada.
+      template_manual: Copia manualment el text seleccionat.
       josm_hint: Enganxa aquest URL al JOSM com a font d’imatges WMS. Deixa els camps entre claus sense modificar.
       kml: KML
       kml_hint: "(per utilitzar a Google Eart, etc)"

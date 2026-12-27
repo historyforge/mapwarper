@@ -52,6 +52,22 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'basemap search only includes tile templates for mosaics with rectified sheets' do
+    layer = create(:layer, name: 'Hilltown', is_visible: true)
+    get search_path(format: :json, query: 'Hilltown', locale: :nl)
+    assert_response :success
+    result = JSON.parse(response.body).fetch('data').first
+    assert_equal layer.name, result.fetch('title')
+    refute result.key?('tiles')
+
+    layer.maps << create(:warped_map)
+    layer.update_counts
+    get search_path(format: :json, query: 'Hilltown', locale: :nl)
+    assert_response :success
+    assert_equal "#{request.base_url}/mosaics/tile/#{layer.id}/{z}/{x}/{y}.png",
+                 JSON.parse(response.body).fetch('data').first.fetch('tiles')
+  end
+
   test 'changing map type from a mosaic returns the confirmation to the form' do
     sign_in create(:editor)
     layer = create(:layer_with_maps)

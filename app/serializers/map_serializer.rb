@@ -1,18 +1,19 @@
 class MapSerializer < ActiveModel::Serializer
   has_many :layers
   belongs_to :owner, :class_name => "User",  :key => :added_by
+  delegate :rectified_imagery?, to: :object
   attributes  :id, :title, :description, :width, :height, :status,:mask_status, :created_at, :updated_at, :bbox, :map_type, :source_uri, :unique_id, :date_depicted
   
   link(:self) {     api_v1_map_url(object) }
   
   link(:gcps_csv) { gcps_map_url(:id =>object.id, :format=>:csv) }
   link(:mask) {     masking_map_url(:id => object.id)}
-  link(:geotiff) {  export_map_url(:id => object.id, :format => :tif) }
-  link(:png) {      export_map_url(:id => object.id, :format => :png)}
-  link(:aux_xml){   export_map_url(:id => object.id, :format => :aux_xml) }
-  link(:kml) {      map_url(:id => object.id, :format => :kml)}
-  link(:tiles){    "#{tile_map_base_url(:id => object.id)}/{z}/{x}/{y}.png" }
-  link(:wms) {      wms_map_url(:id=>object.id, :request => "GetCapabilities", :service => "WMS", :version => "1.1.1")}
+  link(:geotiff, if: :rectified_imagery?) {  export_map_url(:id => object.id, :format => :tif) }
+  link(:png, if: :rectified_imagery?) {      export_map_url(:id => object.id, :format => :png)}
+  link(:aux_xml, if: :rectified_imagery?){   export_map_url(:id => object.id, :format => :aux_xml) }
+  link(:kml, if: :rectified_imagery?) {      map_url(:id => object.id, :format => :kml)}
+  link(:tiles, if: :rectified_imagery?){    "#{tile_map_base_url(:id => object.id)}/{z}/{x}/{y}.png" }
+  link(:wms, if: :rectified_imagery?) {      wms_map_url(:id=>object.id, :request => "GetCapabilities", :service => "WMS", :version => "1.1.1")}
   link(:thumb) {     object.upload.url(:thumb)  }
   
   

@@ -75,6 +75,55 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'XYZ rejects invalid path and query coordinates for maps and both mosaic routes' do
+    ["/maps/tile/#{@map.id}", "/mosaics/tile/#{@layer.id}", "/layers/tile/#{@layer.id}"].each do |base|
+      %w[z/x/y 1/2/0 1/0/2 0/0/-1 1/1x/0 2/0/1.5 31/0/0 999999/0/0].each do |suffix|
+        get "#{base}/#{suffix}"
+        assert_response :bad_request, suffix
+      end
+      [{}, { z: 1, x: 0 }, { z: 'z', x: 'x', y: 'y' }, { z: 0, x: [0], y: 0 },
+       { z: -1, x: 0, y: 0 }, { z: 1, x: 0, y: 2 }].each do |query|
+        get base, params: query
+        assert_response :bad_request, query.inspect
+      end
+      get "#{base}/0/0/0.png"
+      assert_response :success
+      assert_equal 'image/png', response.media_type
+    end
+  end
+
+  test 'unrectified maps and mosaics do not offer imagery and retain source access' do
+    @map.update!(status: :available)
+    @private_layer.update_counts
+    get wms_map_path(@map), params: GET_MAP
+    assert_response :no_content
+    get wms_map_path(@map), params: GET_MAP.merge('STATUS' => 'unwarped')
+    assert_png_pixel(ORIGINAL, 64)
+    [tile_map_base_path(@map), tile_layer_base_path(@private_layer)].each do |base|
+      get "#{base}/0/0/0.png"
+      assert_response :no_content
+    end
+    [map_path(@map), layer_path(@private_layer)].each do |url|
+      get url
+      assert_response :success
+      assert_select '#export_window a[href*="/tile/"], #export_window a[href*="GetCapabilities"], #export_window .tile-template', count: 0
+    end
+    [map_path(@map, format: :kml), layer_path(@private_layer, format: :kml)].each do |url|
+      get url
+      assert_response :not_found
+    end
+    admin = create(:admin)
+    post user_session_path, params: { user: { email: admin.email, password: 'password' } }
+    [export_map_path(@map), export_layer_path(@private_layer)].each do |page|
+      get page
+      assert_response :success
+      assert_select 'input[readonly].tile-template, input[readonly].josm-template', count: 0
+      assert_empty css_select('a[href]').map { |a| a['href'] }.grep(%r{/tile/|GetCapabilities|\.kml|/export\.(tif|png|aux_xml)})
+    end
+    get export_map_path(@map)
+    assert_select 'a[href*="gcps.csv"]'
+  end
+
   test 'map and mosaic exports keep capabilities clickable and JOSM templates copyable' do
     admin = create(:admin)
     post user_session_path, params: { user: { email: admin.email, password: 'password' } }
@@ -88,6 +137,11 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       get page
       assert_response :success
       assert_empty css_select('a[href]').map { |a| CGI.unescape(a['href']) }.grep(/\{(?:proj|bbox|height|width)\}/)
+      assert_select 'a[href*="/tile/"]', count: 0
+      tile_url = "#{request.base_url}#{endpoint.sub('/wms/', '/tile/')}/{z}/{x}/{y}.png"
+      %w[#export_window .export-tab-container].each do |container|
+        assert_equal tile_url, assert_select("#{container} input[readonly].tile-template", count: 1).first['value']
+      end
       template = assert_select('input[readonly].josm-template', count: 1).first['value']
       assert_equal %w[bbox height proj width], template.scan(/\{(\w+)\}/).flatten.sort
       assert template.start_with?("#{request.base_url}#{endpoint}?service=WMS&"), template

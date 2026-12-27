@@ -16,7 +16,7 @@ class ApiContractTest < ActionDispatch::IntegrationTest
   end
 
   test 'map JSON includes a usable WMS and tile URL' do
-    map = create(:available_map)
+    map = create(:warped_map)
     host! 'maps.example.test'
     https!
 
@@ -32,6 +32,31 @@ class ApiContractTest < ActionDispatch::IntegrationTest
     assert_equal "/maps/wms/#{map.id}", wms.path
     assert_equal "https://maps.example.test/maps/tile/#{map.id}/{z}/{x}/{y}.png", links.fetch('tiles')
     assert_equal "/uploads/#{map.id}/thumb/100x70map.png", links.fetch('thumb')
+  end
+
+  test 'only rectified resources advertise imagery in the API' do
+    host! 'maps.example.test'
+    map = create(:available_map)
+    layer = create(:layer, is_visible: true)
+    layer.maps << map
+    layer.update_counts
+    get api_v1_map_path(map, format: :json)
+    assert_response :success
+    links = JSON.parse(response.body).fetch('data').fetch('links')
+    assert links.key?('gcps_csv')
+    assert_empty links.keys & %w[tiles wms geotiff png aux_xml kml]
+
+    get api_v1_layer_path(layer, format: :json)
+    assert_response :success
+    assert_empty JSON.parse(response.body).fetch('data').fetch('links').keys & %w[tiles wms kml]
+
+    map.update!(status: :warped)
+    layer.update_counts
+    get api_v1_layer_path(layer, format: :json)
+    links = JSON.parse(response.body).fetch('data').fetch('links')
+    assert_equal "/mosaics/tile/#{layer.id}/{z}/{x}/{y}.png", links.fetch('tiles').delete_prefix(request.base_url)
+    assert_includes links.fetch('wms'), 'GetCapabilities'
+    assert_includes links.fetch('kml'), "/layers/#{layer.id}.kml"
   end
 
   test 'API token headers authenticate an administrator and enforce roles' do

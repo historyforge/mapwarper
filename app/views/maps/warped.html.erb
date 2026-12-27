@@ -27,7 +27,7 @@
       var warped_bounds = new OpenLayers.Bounds(<%=@map.bounds-%>);
       var layer_baseurl = '<%= wms_layer_base_path %>';
       var layers_array = [<%=@other_layers.join(",")-%>];
-      var warpedtiles_url = '<%= tile_map_base_url %>/';
+      var warpedtiles_url = '<%= tile_map_base_url(@map, locale: nil) %>/';
       var use_tiles = <%= !user_signed_in? %>;
       var mask_geojson = <%= @map.mask_status != :masked || @map.mask_geojson.blank? ? false : @map.mask_geojson.html_safe %>;
     </script>

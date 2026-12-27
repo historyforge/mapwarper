@@ -84,9 +84,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_link 'Download rectified GeoTiff'
     assert_kml_export(map.title)
     assert_josm_copy(wms_map_path(map))
-    template = find('.export-tab-container').text[%r{/maps/tile/\d+/\{z\}/\{x\}/\{y\}\.png}]
-    assert_equal "/maps/tile/#{map.id}/{z}/{x}/{y}.png", template
-
+    template = assert_tile_copy(tile_map_base_path(map))
     # The tile at z=14/x=4710/y=6054 covers the center of the control points.
     map_tile = template.sub('{z}', '14').sub('{x}', '4710').sub('{y}', '6054')
     assert_anonymous_raster(map_tile)
@@ -105,6 +103,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     within('#wooTabs') { click_link 'Export', exact: true }
     assert_kml_export(mosaic.name)
     assert_josm_copy(wms_layer_path(mosaic))
+    assert_tile_copy(tile_layer_base_path(mosaic))
     capabilities_url = find_link('WMS Capabilities URL')[:href]
     assert_anonymous_mosaic_wms(capabilities_url, mosaic.name)
 
@@ -217,15 +216,41 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
   end
 
   def assert_josm_copy(endpoint)
-    field = find_field('JOSM WMS template')
-    assert_includes field.value, "#{endpoint}?"
-    click_button 'Copy template'
-    assert_selector '[role="status"]', text: 'Template copied.'
+    within('.export-tab-container') do
+      field = find_field('JOSM WMS template')
+      assert_includes field.value, "#{endpoint}?"
+      assert_template_copy(field)
+    end
+  end
+
+  def assert_tile_copy(endpoint)
+    expected = "#{URI(page.current_url).origin}#{endpoint}/{z}/{x}/{y}.png"
+    within('.export-tab-container') do
+      field = find_field('Tiles (Google/OSM scheme)')
+      assert_equal expected, field.value
+      assert_template_copy(field)
+    end
+    find('#export_button').click
+    within('#export_window') do
+      field = find_field('Tiles (Google/OSM scheme)')
+      assert_equal expected, field.value
+      assert_template_copy(field)
+    end
+    find('#close_export_window').click
+    expected
+  end
+
+  def assert_template_copy(field)
+    within(field.find(:xpath, 'ancestor::li[1]')) do
+      click_button 'Copy template'
+      assert_selector '[role="status"]', text: 'Template copied.'
+    end
     # Paste from the real browser clipboard, including on the AJAX-loaded mosaic tab.
     page.execute_script("document.body.appendChild(document.createElement('textarea')).id = 'paste-check'")
-    target = find('#paste-check')
+    target = page.document.find('#paste-check')
     target.send_keys([:control, 'v'])
     assert_equal field.value, target.value
+    page.execute_script('arguments[0].remove()', target)
   end
 
   def assert_anonymous_mosaic_wms(capabilities_url, title)

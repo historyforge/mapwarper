@@ -21,6 +21,7 @@ class MapsController < ApplicationController
 
   helper :sort
   include SortHelper
+  include XyzTiles
   
  
   ###############
@@ -349,6 +350,7 @@ class MapsController < ApplicationController
     @selected_tab = 0
     @disabled_tabs =[]
     @map = Map.find(params[:id])
+    return head :not_found if request.format.kml? && !@map.rectified_imagery?
     @html_title = t('.title', :map_id =>@map.id.to_s)
 
     if @map.status.nil? || @map.status == :unloaded
@@ -734,45 +736,30 @@ class MapsController < ApplicationController
   require 'digest/sha1'
 
   def wms
+    render_wms(MapScriptRenderer.parameters(params))
+  end
+
+  private def render_wms(wms_parameters)
     @map = Map.find(params[:id])
-    wms_parameters = MapScriptRenderer.parameters(params)
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
+
+    unwarped = action_name == 'wms' && (params[:STATUS] || params[:status]).to_s.casecmp?('unwarped')
+    unless unwarped || @map.warped_or_published?
+      expires_now
+      return head :no_content
+    end
 
     cache_key = "wms/#{@map.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
     data, content_type = Rails.cache.fetch(cache_key) do
-      generate_wms_image(wms_parameters)
+      generate_wms_image(wms_parameters, unwarped: unwarped)
     end
     expires_now
     send_data data, :type => content_type, :disposition => 'inline'
   end
 
-  def tile
-    x = params[:x].to_i
-    y = params[:y].to_i
-    z = params[:z].to_i
-    #for Google/OSM tile scheme we need to alter the y:
-    y = ((2**z)-y-1)
-    #calculate the bbox
-    params[:bbox] = get_tile_bbox(x,y,z)
-    #build up the other params
-    params[:status] = "warped"
-    params[:format] = "image/png"
-    params[:service] = "WMS"
-    params[:version] = "1.1.1"
-    params[:request] = "GetMap"
-    params[:srs] = "EPSG:900913"
-    params[:width] = "256"
-    params[:height] = "256"
-    #call the wms thing
-    wms
-    
-  end
-  
-  
   private
 
-  def generate_wms_image(wms_parameters)
-    unwarped = (params[:STATUS] || params[:status]).to_s.casecmp('unwarped').zero?
+  def generate_wms_image(wms_parameters, unwarped:)
     filename = unwarped ? @map.unwarped_filename : @map.warped_filename
 
     result = MapScriptRenderer.render(
@@ -844,25 +831,6 @@ class MapsController < ApplicationController
       end
     end
   end
-  
-  
-  # tile utility methods. calculates the bounding box for a given TMS tile.
-  # Based on http://www.maptiler.org/google-maps-coordinates-tile-bounds-projection/
-  # GDAL2Tiles, Google Summer of Code 2007 & 2008
-  # by  Klokan Petr Pridal
-  def get_tile_bbox(x,y,z)
-    min_x, min_y = get_merc_coords(x * 256, y * 256, z)
-    max_x, max_y = get_merc_coords( (x + 1) * 256, (y + 1) * 256, z )
-    return "#{min_x},#{min_y},#{max_x},#{max_y}"
-  end
-
-  def get_merc_coords(x,y,z)
-    resolution = (2 * Math::PI * 6378137 / 256) / (2 ** z)
-    merc_x = (x * resolution -2 * Math::PI  * 6378137 / 2.0)
-    merc_y = (y * resolution - 2 * Math::PI  * 6378137 / 2.0)
-    return merc_x, merc_y
-  end
-  
 
   def set_session_link_back link_url
     session[:link_back] = link_url

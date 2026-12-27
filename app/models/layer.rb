@@ -90,6 +90,10 @@ class Layer < ActiveRecord::Base
   #end
 
 
+  def rectified_imagery?
+    rectified_maps_count.positive?
+  end
+
   def rectified_percent
     percent = ((self.rectified_maps_count.to_f / self.maps_count.to_f) * 100).to_f
     percent.nan? ? 0 : percent

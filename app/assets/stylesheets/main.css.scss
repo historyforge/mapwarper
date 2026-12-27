@@ -1905,10 +1905,10 @@ div.layer-maps-col {
 }
 
 
-.josm-export {
+.export-template {
   margin: 0.6em 0;
 
-  .josm-template {
+  input[readonly] {
     display: block;
     box-sizing: border-box;
     width: 100%;
