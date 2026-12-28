@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `25212bb` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `1cd4a03` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -9,8 +9,6 @@ Review through `25212bb` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| Broken basemap picker thumbnails | Search JSON supplies relative placeholder filenames. Generate asset URLs for missing and private thumbnails and verify them from a map page. |
-| Missing imagery and export targets return 406 | Handle absent maps and mosaics explicitly with 404 for these formats. Preserve HTML redirects, JSON 404s and visibility of unrelated failures. |
 | 76 unknown formats and four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
@@ -44,7 +42,7 @@ All 754 requests matched routes and ended in HTTP 406. Only seven could be match
 
 **Historical overlay URLs.** New Orleans accounted for 256 requests to mosaic 215 alongside map 2501 (Sanborn 1895, Duncan Plaza). Walnut Hills accounted for 108 to mosaic 2624, 42 to 2609 and 84 to 369. The same client successfully requested *map* 2609 (Test Styles and YEAR). Mosaic 369 (Erie Canal 1917) was created on October 28, six weeks later. None of the four mosaic URLs appeared in the nine-site Forge inventory. No active Forge overlay pointed at a missing target. There is no evidence for redirecting old IDs.
 
-**Local reproduction.** Search for an empty mosaic returned `missing.png` in the JSON thumbnail field. The picker inserts it directly into an image tag, so a page at `/maps/123` resolves it as a map lookup. The private placeholder has the same relative path problem. With detailed exception pages disabled, missing WMS, KML, XYZ tile and control point CSV requests raised `ActionController::UnknownFormat` while handling `ActiveRecord::RecordNotFound`. The map and mosaic handlers only negotiate HTML and JSON. These requests bypass the unmatched-route fix.
+**Local reproduction before the fixes.** Search for an empty mosaic returned `missing.png` in the JSON thumbnail field. The picker inserts it directly into an image tag, so a page at `/maps/123` resolves it as a map lookup. The private placeholder had the same relative path problem. With detailed exception pages disabled, missing WMS, KML, XYZ tile and control point CSV requests raised `ActionController::UnknownFormat` while handling `ActiveRecord::RecordNotFound`. The map and mosaic handlers only negotiated HTML and JSON. These requests bypass the unmatched-route fix.
 
 ### The 58,933 routing errors
 
@@ -115,6 +113,8 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 
 | Defect | Correction and verification | Commit |
 |---|---|---|
+| Basemap search sent browsers to `/maps/missing.png` | Resolve thumbnail URLs through the asset helper. Request tests follow links from a map page and compare the returned PNG bytes for a map without an upload, an empty mosaic and a private first sheet. Uploaded URLs are preserved. | `1cd4a03` |
+| Missing map and mosaic targets produced secondary format errors | Return empty 404s for missing WMS targets, XYZ tiles, KML and control point CSV. Request tests cover both controllers, including extensionless tiles, and preserve page redirects and JSON errors. | `1cd4a03` |
 | Anonymous mosaic comments raised 30,314 template errors | Use the Devise user sign-in route. Request tests follow the visitor link and check the signed-in form. | `aac949a` |
 | JOSM templates were navigable before substitution | Show copyable text for maps and mosaics. Verified substituted EPSG:4326 and EPSG:3857 requests and retained working capabilities links. | `164a272` |
 | KML produced invalid or unusable regional overlays | Share the builder, preserve HTTPS and localized URLs, and correct regional loading. Validated 48 sampled documents against the schema. Chrome followed imagery links and checked pixels. Google Earth itself was not tested. | `f60aabc` |
@@ -192,6 +192,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+At `1cd4a03`, the local Compose suite passed 195 regular tests (1,615 assertions, seed 71) and three Chromium tests (151 assertions, seed 46568) with no failures, errors or skips. The thumbnail and missing target regressions were exercised by request tests.
 
 At `25212bb`, the Compose run passed 191 regular tests (1,541 assertions, seed 30105) and three Chromium tests (151 assertions per run, seeds 51552, 7058 and 9110). All runs had zero failures, errors or skips. The browser tests used Capybara with Rails, PostGIS and the Python renderer. They did not exercise Caddy or public TLS.
 
