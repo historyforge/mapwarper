@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `4097b9a` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `72b6f91` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -9,7 +9,6 @@ Review through `4097b9a` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| Sign-in recovery after a rejected CSRF token | Four 422s in one apparent sign-in attempt. Offer a fresh form and a clear explanation while preserving rejection of the original submission. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
@@ -32,7 +31,7 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 
 All four were HTML POSTs to `/u/sign_in` on September 19 between 06:36:47 and 06:37:21. The same client submitted the same email and token four times with no intervening form load. Each returned 422. After another visit to `/maps/new`, a fresh sign-in form passed the CSRF check. The client requested confirmation instructions, followed a confirmation link, signed in and reached the upload page at 06:40:44. This looks like one legitimate visitor. The logs cannot establish why the original token failed.
 
-A local integration probe on `56be262` with forgery protection enabled reproduced two blank-email submissions followed by normal unconfirmed-account handling. Submitting a form from a previous session twice produced two 422s and left the visitor signed out. A fresh form allowed sign-in and return to `/maps/new`. The recovery gap is the generic rejection page. For HTML sign-in only, consider a 303 to a fresh form with a localized explanation. Discard the submitted credentials, retain diagnostic logging and never replay the POST.
+A local integration probe on `56be262` with forgery protection enabled reproduced two blank-email submissions followed by normal unconfirmed-account handling. Submitting a form from a previous session twice produced two 422s and left the visitor signed out. A fresh form allowed sign-in and return to `/maps/new`. The generic rejection page offered no way to retry. The HTML sign-in handler now rejects the submission and issues a 303 to a fresh sign-in form with a localized alert. It never replays credentials. A successful retry uses the destination stored in the current session.
 
 ### The 76 unknown format errors
 
@@ -164,6 +163,7 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 
 | Defect | Correction and verification | Commit |
 |---|---|---|
+| Rejected sign-in tokens left visitors on a generic 422 page | Offer a fresh form in all four languages. Request tests check the 303, signed-out state, Dutch alert and unchanged rejection of invalid sign-out and XML sign-in requests. Chromium submits a stale form across two sessions and signs in again to reach the upload page. | `72b6f91` |
 | 51 invalid SQL ordering errors and 49 nil sort failures | Validate list keys and direction before SQL. Tests reject numeric positions, unknown columns, arrays and invalid directions. | `168f8c8` |
 | Mosaic search failed when sorting by percent rectified | Compose search and percentage ordering on one relation. Test a matching named mosaic. | `168f8c8` |
 | Ascending API lists could omit the sort column | Retain default keys for layers, control points, users and activity. Request tests check layer order and GCP success. | `168f8c8` |
@@ -207,6 +207,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+At `72b6f91`, 200 regular tests (1,647 assertions, seed 39515) and six Chromium tests (167 assertions, seed 16363) passed locally with no failures, errors or skips. The sign-in recovery tests ran with CSRF protection enabled.
 
 At `4097b9a`, 196 regular tests (1,619 assertions, seed 43389) and five Chromium tests (160 assertions, seed 10306) passed locally with no failures, errors or skips. A separate Chromium check rendered 276 of 276 outlines with the exact expected IDs and no requests to the paginated map list. The same size mosaic showed 50 outlines before the fix.
 
