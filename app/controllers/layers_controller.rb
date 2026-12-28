@@ -230,12 +230,12 @@ class LayersController < ApplicationController
       @disabled_tabs = ["export"]
     end
 
-    if  user_signed_in? and (current_user.own_this_layer?(params[:id]) or current_user.has_role?("editor"))
-      @maps = @layer.maps.order(:map_type).paginate(:page => params[:page], :per_page => 30)
-    else
+    @visible_maps = @layer.maps
+    unless user_signed_in? && (current_user.own_this_layer?(@layer.id) || current_user.has_role?("editor"))
       @disabled_tabs += ["edit"]
-      @maps = @layer.maps.are_public.order(:map_type).paginate(:page => params[:page], :per_page => 30)
+      @visible_maps = @visible_maps.are_public
     end
+    @maps = @visible_maps.order(:map_type).paginate(page: params[:page], per_page: 30)
     @html_title = t('.title', :layer_id => @layer.id.to_s, :layer_name =>  @layer.name.to_s  )
 
     if request.xhr?

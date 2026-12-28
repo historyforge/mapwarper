@@ -83,7 +83,13 @@ function init(){
       }
     });
 
-  loadMapFeatures();
+  var outlines = JSON.parse(document.getElementById('map').dataset.outlines);
+  if (outlines.invalid_map_id) {
+    jQuery("#view-maps-index-link").attr("role", "alert").text(
+      I18n['layers']['loading_fail'] + " (Map " + outlines.invalid_map_id + ")");
+    return;
+  }
+  mapIndexLayer.addFeatures(outlines.sheets.map(outlineFeature));
 
   jQuery("#view-maps-index-link").append("(<a href='javascript:toggleMapIndexLayer();'>"+I18n['layers']['map_outlines_toggle']+"</a>)");
 }
@@ -93,35 +99,13 @@ function toggleMapIndexLayer(){
   mapIndexLayer.setVisibility(!vis);
 }
 
-function loadMapFeatures(){
-  var options = {'format': 'json'};
-  OpenLayers.loadURL(mapLayersURL,
-    options ,
-    this,
-    loadItems,
-    failMessage);
-}
-
-function loadItems(resp){
-  var g = new OpenLayers.Format.JSON();
-  jobj = g.read(resp.responseText);
-  lmaps = jobj.items;
-  for (var a=0;a<lmaps.length;a++){
-    var lmap = lmaps[a];
-    addMapToMapLayer(lmap);
-  }
-}
-
-function failMessage(resp){
-  alert(I18n['layers']['loading_fail']);
-}
-
-function addMapToMapLayer(mapitem){
-  var feature = new OpenLayers.Feature.Vector((
-      new OpenLayers.Bounds.fromString(mapitem.bbox).transform(layerMap.displayProjection, layerMap.projection)).toGeometry());
-  feature.mapTitle = mapitem.title; 
-  feature.mapId = mapitem.id;
-  mapIndexLayer.addFeatures([feature]);
+function outlineFeature(sheet) {
+  var bounds = OpenLayers.Bounds.fromArray(sheet.bounds);
+  var geometry = bounds.transform(layerMap.displayProjection, layerMap.projection).toGeometry();
+  var feature = new OpenLayers.Feature.Vector(geometry);
+  feature.mapId = sheet.id;
+  feature.mapTitle = sheet.title;
+  return feature;
 }
 
 function onPopupClose(evt) {
@@ -133,7 +117,7 @@ function onFeatureSelect(feature) {
     feature.geometry.getBounds().getCenterLonLat(),
     null,
     "<div class='layermap-popup'> Map "+
-      feature.mapId + "<br /> <a id='layermap-popup-title' href='" + mapBaseURL + "/"+ feature.mapId + "' target='_blank'>"+feature.mapTitle+"</a><br />"+
+      feature.mapId + "<br /> <a id='layermap-popup-title' href='" + mapBaseURL + "/"+ feature.mapId + "' target='_blank'></a><br />"+
       "<img src='"+mapThumbBaseURL+feature.mapId+"' height='80'>"+
       "<br /> <a href='"+mapBaseURL+"/"+feature.mapId+"#Rectify_tab' target='_blank'>"+I18n['layers']['edit_map']+"</a>"+
       "</div>",

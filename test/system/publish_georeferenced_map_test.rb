@@ -155,6 +155,45 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     end
   end
 
+  test 'mosaic outlines cover every visible rectified sheet across page boundaries' do
+    layer = create(:layer_with_warped_maps, is_visible: true)
+    expected = layer.map_ids
+    100.times do |n|
+      sheet = create(:warped_map, filename: "sheet#{n}.tif", upload_file_name: "sheet#{n}.png",
+                     title: "Sheet <#{n}>", status: n == 99 ? :published : :warped)
+      layer.maps << sheet
+      expected << sheet.id
+    end
+    layer.maps << create(:warped_map, upload_file_name: 'private.png', public: false)
+    layer.maps << create(:available_map, upload_file_name: 'unrectified.png')
+    layer.update_counts
+
+    visit layer_path(layer)
+    toggle = find('#view-maps-index-link a')
+    toggle.click
+    assert_selector '#map svg path', count: expected.size, visible: :all
+    assert_equal expected.sort, page.evaluate_script('mapIndexLayer.features.map(f => f.mapId)').sort
+    toggle.click
+    toggle.click
+    assert_selector '#map svg path', count: expected.size, visible: :all
+    assert_equal expected.size, page.evaluate_script('mapIndexLayer.features.length')
+    all('#map svg path', count: expected.size).last.click
+    assert_selector '#layermap-popup-title', text: 'Sheet <99>'
+    assert_link 'Sheet <99>', href: map_path(expected.last)
+  end
+
+  test 'a missing sheet extent reports the affected map without publishing partial outlines' do
+    layer = create(:layer_with_warped_maps, is_visible: true)
+    incomplete = create(:warped_map, upload_file_name: 'incomplete.png', bbox: nil, bbox_geom: nil)
+    layer.maps << incomplete
+    layer.update_counts
+
+    visit layer_path(layer)
+    assert_selector '#view-maps-index-link[role=alert]', text: "Map #{incomplete.id}"
+    assert_no_selector '#view-maps-index-link a'
+    assert_equal 0, page.evaluate_script('mapIndexLayer.features.length')
+  end
+
   private
 
   # During the slide, controls inside and below the panel are already visible

@@ -99,6 +99,25 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'mosaic outline data follows the sheet list permissions' do
+    layer = create(:layer_with_warped_maps, is_visible: true)
+    public_sheet = layer.maps.first!
+    private_sheet = create(:warped_map, upload_file_name: 'private.png', public: false)
+    layer.maps << private_sheet
+    layer.update_counts
+
+    get layer_path(layer)
+    assert_response :success
+    outlines = JSON.parse(css_select('#map').first['data-outlines'])
+    assert_equal [public_sheet.id], outlines.fetch('sheets').pluck('id')
+
+    sign_in create(:editor)
+    get layer_path(layer)
+    assert_response :success
+    outlines = JSON.parse(css_select('#map').first['data-outlines'])
+    assert_equal [public_sheet.id, private_sheet.id], outlines.fetch('sheets').pluck('id')
+  end
+
   test 'changing map type from a mosaic returns the confirmation to the form' do
     sign_in create(:editor)
     layer = create(:layer_with_maps)
