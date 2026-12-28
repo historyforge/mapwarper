@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `1cd4a03` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `4097b9a` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -9,7 +9,6 @@ Review through `1cd4a03` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| Mosaic outlines stop after 50 sheets | Chromium loaded only the first page of 276 rectified sheets. Nine active mosaics exceed 50. Verify complete, unique outlines across page boundaries and keep incomplete loads visible. |
 | Four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
@@ -35,7 +34,7 @@ All returned HTTP 406. About 75 look automated. One address requested 41 paths e
 
 The remaining request was an HTML GET for `/layers/302/maps` (Schenectady Sanborn-1965). The client also requested Schenectady City 1940 EDs and WMS URLs for both mosaics. Its identity is uncertain. The internal endpoint serves JSON and XML. All 1,852 other observed requests to the mosaic maps endpoint specified JSON. Local requests confirmed that JSON, XML and the documented `/api/v1/layers/:id/maps` work. No broken HTML link was established.
 
-**Separate viewer defect.** On `37833df`, a local Chromium probe of a 276-sheet test mosaic captured one successful `/layers/:id/maps?format=json` request. The response advertised six pages. Turning on map outlines showed only 50 features. The same test showed 50 of 51 at the page boundary. `layer-maps.js` loads only the first page. The inventory lists nine active mosaics with more than 50 warped sheets. This affects the MapWarper outline overlay, independently of WMS tile rendering.
+**Separate viewer defect before the fix.** On `37833df`, a local Chromium probe of a 276-sheet test mosaic captured one successful `/layers/:id/maps?format=json` request. The response advertised six pages. Turning on map outlines showed only 50 features. The same test showed 50 of 51 at the page boundary. The viewer loaded only the first page. The inventory lists nine active mosaics with more than 50 warped sheets. This affects the MapWarper outline overlay, independently of WMS tile rendering.
 
 ### The 754 missing record errors
 
@@ -122,6 +121,7 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 
 | Defect | Correction and verification | Commit |
 |---|---|---|
+| Mosaic outlines stopped at the first 50 sheets | Render all visible rectified sheet IDs, titles and bounds in one query, independent of the paginated list. Chromium checks 101 outlines, exact membership, repeated toggling and the last popup. Invalid bounds identify the sheet and prevent a partial overlay. Request tests cover visitor and editor access. | `4097b9a` |
 | Basemap search sent browsers to `/maps/missing.png` | Resolve thumbnail URLs through the asset helper. Request tests follow links from a map page and compare the returned PNG bytes for a map without an upload, an empty mosaic and a private first sheet. Uploaded URLs are preserved. | `1cd4a03` |
 | Missing map and mosaic targets produced secondary format errors | Return empty 404s for missing WMS targets, XYZ tiles, KML and control point CSV. Request tests cover both controllers, including extensionless tiles, and preserve page redirects and JSON errors. | `1cd4a03` |
 | Anonymous mosaic comments raised 30,314 template errors | Use the Devise user sign-in route. Request tests follow the visitor link and check the signed-in form. | `aac949a` |
@@ -201,6 +201,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+At `4097b9a`, 196 regular tests (1,619 assertions, seed 43389) and five Chromium tests (160 assertions, seed 10306) passed locally with no failures, errors or skips. A separate Chromium check rendered 276 of 276 outlines with the exact expected IDs and no requests to the paginated map list. The same size mosaic showed 50 outlines before the fix.
 
 At `1cd4a03`, the local Compose suite passed 195 regular tests (1,615 assertions, seed 71) and three Chromium tests (151 assertions, seed 46568) with no failures, errors or skips. The thumbnail and missing target regressions were exercised by request tests.
 
