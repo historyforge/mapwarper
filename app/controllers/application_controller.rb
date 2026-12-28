@@ -5,7 +5,7 @@ class ApplicationController < ActionController::Base
 
   before_action :configure_permitted_parameters, if: :devise_controller?
 
-  before_action :set_locale
+  around_action :with_request_locale
 
   rescue_from MapScriptRenderer::Unavailable, with: :mapscript_unavailable
     
@@ -47,10 +47,9 @@ class ApplicationController < ActionController::Base
     I18n.locale == I18n.default_locale ? {} : { :locale => I18n.locale }
   end
 
-  def set_locale
-    I18n.locale = params[:locale] || I18n.default_locale
-  rescue I18n::InvalidLocale
-    I18n.locale = I18n.default_locale
+  def with_request_locale(&action)
+    locale = I18n.available_locales.find { |candidate| candidate.to_s == params[:locale] }
+    I18n.with_locale(locale || I18n.default_locale, &action)
   end
   
   def check_role(role)

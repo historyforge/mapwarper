@@ -3,6 +3,15 @@ require 'test_helper'
 class MapBrowsingTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
+  test 'a localized page restores the calling thread locale' do
+    I18n.with_locale(:ja) do
+      get about_path(locale: :nl)
+      assert_response :success
+      assert_select '.selected-locale', /\(nl\)/
+      assert_equal :ja, I18n.locale
+    end
+  end
+
   test 'recent rectifications show public warped and published maps only' do
     stub_request(:get, 'https://thinkwhere.wordpress.com/tag/mapwarper/feed/').to_return(
       body: '<rss><channel><title>News</title><link>https://thinkwhere.wordpress.com/</link></channel></rss>'
