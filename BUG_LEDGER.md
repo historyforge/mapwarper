@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `070f49f` on local `master`, December 27, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `25212bb` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -145,6 +145,14 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 
 Related feature work in `dc0a805` adds independent signup, groups and comments switches. Existing installations default to enabled. Disabling features is optional and does not repair historical data.
 
+### Local Docker Compose findings
+
+| Defect | Correction and verification | Commit |
+|---|---|---|
+| A Dutch request left the thread in Dutch, changing later rectification errors and a forked import worker’s validation log | Scope the locale to the request with `I18n.with_locale`. A regression test rendered a Dutch page from a Japanese caller and verified that the caller returned to Japanese. It failed before the fix. | `e1200c0` |
+| The non-root Rails process could not create `/app/db/imports` to store CSV attachments | Provision the directory with application ownership. Compose persists CSV metadata and import logs in separate volumes. API and background import tests passed, including missing scans and rejected rows. | `25212bb` |
+| Chromium intermittently missed CSV navigation, the mosaic title and transformation controls | An external font request blocked rendering for 11 seconds on the isolated network. Restrict test browser DNS to local hosts and wait for the control-point and advanced panels to finish sliding before interacting. Replayed both failing browser seeds without increasing timeouts. | `25212bb` |
+
 ## HFMaps operations already completed
 
 | Problem | Evidence from the original intervention |
@@ -166,6 +174,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+At `25212bb`, the Compose run passed 191 regular tests (1,541 assertions, seed 30105) and three Chromium tests (151 assertions per run, seeds 51552, 7058 and 9110). All runs had zero failures, errors or skips. The browser tests used Capybara with Rails, PostGIS and the Python renderer. They did not exercise Caddy or public TLS.
 
 For the control-point fix, 186 regular tests (1,480 assertions) and three Chromium tests (146 assertions) passed locally. A separate run of 16 model and request tests (101 assertions) included the additional pre-GDAL check added after the full run started. All three runs had zero failures, errors or skips.
 
