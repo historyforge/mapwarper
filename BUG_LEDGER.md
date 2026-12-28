@@ -9,12 +9,12 @@ Review through `72b6f91` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
+| Invalid regional KML input | On maps and mosaics, reject malformed or zero-area DBOX parameters with 400 before generating WMS links. Keep valid regional exports working. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
 ## Log reconciliation
 
-The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24,595 drawing failures and the 100 other WMS errors above. The 68,790 consist of 67,675 literal `{proj}` values, 1,111 truncated `EPSG` values and four empty values. No legitimate unsupported projection was identified.
+The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24,595 drawing failures and the 100 other WMS errors below. The 68,790 consist of 67,675 literal `{proj}` values, 1,111 truncated `EPSG` values and four empty values. No legitimate unsupported projection was identified.
 
 | Drawing failure | Count | Disposition |
 |---|---:|---|
@@ -78,6 +78,21 @@ The archive contains 58,458 GETs, 471 POSTs, two OPTIONS and two DELETEs. Matchi
 * 28 thumbnail requests referenced eight maps that were subsequently absent at inspection. No current record was found to repair. Requests for paths such as `/mosaics/200/export` were not traced to a generated link.
 
 **Handling misses.** `070f49f` returns ordinary 404s with a short log entry for unmatched routes outside development. It preserves development route diagnostics and does not rescue exceptions raised by application code. [Request tests](test/integration/routing_errors_test.rb) cover HTML, JSON, HEAD, OPTIONS and DELETE, log output, source text and web links. The local regular suite passed 190 tests and 1,537 assertions on the committed dependency set.
+
+### The 100 remaining WMS request errors
+
+No valid WMS request was identified among these 100. Only two matched retained Nginx requests, both without referrers. Attribution is approximate.
+
+| Requests | Evidence |
+|---:|---|
+| 50 | Missing REQUEST, across 50 client addresses. Seven also had numeric replacements for VERSION. No confirmed first-party source. |
+| 43 | Numeric REQUEST values across 43 addresses, sometimes with other numeric substitutions. Consistent with automated parameter changes. |
+| 4 | Empty regional KML bounds preceded each all-zero BBOX. The URLs matched legacy MapWarper KML output with trailing `]]` from CDATA. The maps were unrectified at the time. |
+| 3 | One client requested 400×400 images of single points on November 2. The same client retried all three with nonzero extents 26–29 seconds later and got HTTP 200. All three stored map extents were valid. |
+
+The four historic KML sources were Map of the City of Auburn, New York, 1916 (743), Schdy County 1940 EDs Glenville (2603), 1940 WH Census Tracts (2612, deleted) and pic 1 (2705). The three point requests were for Cortland Sanborn 1908 Page 27 (2149), Schenectady topo 1927-174 (2521) and Schenectady Transportation Map (2356).
+
+**Local replay on `8577ac3`.** Representative malformed requests to both WMS endpoints returned HTTP 200 with XML ServiceExceptionReport bodies. Valid capabilities and raster requests worked. The unrectified map KML request returned 404 and both valid regional KML exports led to PNGs. Direct requests to either regional KML endpoint with `DBOX=,,,,1`, `DBOX=0.0` or a draw order ending in `]]` returned 500. A syntactically complete all-zero box generated an unusable WMS link. Validate the KML input at its source.
 
 ### The 1,111 truncated WMS requests
 
