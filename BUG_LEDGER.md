@@ -18,7 +18,7 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Drawing failure | Count | Disposition |
 |---|---:|---|
 | Maps still unrectified at inspection | 16,381 | 16,375 literal XYZ templates, one incomplete tile URL and five direct WMS requests. See `93f3697`. |
-| Maps subsequently deleted | 2,102 | 13 IDs. Inspect stale references during index reconciliation. Later deletion does not establish the cause of the earlier error. |
+| Maps absent at inspection | 2,102 | 2,101 stale mosaic reads after deletion and one literal XYZ template before deletion. See below. |
 | Rectified files present at later inspection | 1,288 | 802 before first rectification and 486 after failed re-rectification. See below. |
 | Missing Elmira sheet 593 | 1,018 | Regenerate on the replacement host. |
 | Missing source TIFFs | 1,685 | Three filenames account for all errors. Four records need review. |
@@ -120,6 +120,21 @@ All five have `is_visible = true`. The earlier inspection's false value was for 
 **956 failures on three mosaics without rectified sheets.** Schenectady County Beers 1866 Schenectady (254) accounted for 392, Ithaca Sanborn Atlas 1919–1920 (75) for 360 and pic 1–3 拼接地图 (370) for 204. These are the same three mosaics that raised the 517 KML exceptions. No index build was logged for any of them. Together they account for the remaining 497 drawing failures and all 459 standalone IO errors.
 
 A temporary local integration check on master verified HTTP 204 for GetCapabilities and GetMap before membership, HTTP 400 for literal XYZ placeholders, then valid capabilities and WMS and XYZ pixels after adding and indexing a warped sheet. See `098fe57` and `93f3697`. No additional repair is indicated for these eight mosaics. Keep the migration-wide index audit.
+
+### The 2,102 drawing failures involving deleted maps
+
+**2,101 failures followed deletion of 12 sheets.** The remaining failure preceded deletion. The review compared the missing destination TIFF IDs with Map destruction audits, converting UTC to Eastern time. The September DELETE requests in the Rails log independently confirm the four-hour offset. Counts below are grouped by missing file. Each error had a matching request on the same worker within five seconds. One request for sheet 402 could match either Auburn mosaic, so the table groups them together.
+
+| Missing sheets | Failures | Evidence |
+|---|---:|---|
+| Auburn Sanborn 1904 (402, 403, 441, 457, 459, 470, 477) | 637 | Deleted in February 2021. Both **Auburn Sanborns 1904** (52) and **Auburn Sanborn Atlas 1904** (59) still referenced deleted sheets. |
+| Ithaca 1910 (365, 379) | 270 | Deleted in October 2023. Both paths remained in **Manual Example** (77). |
+| 1990 Census Tracts for WH (2597) | 869 | Deleted September 20, 2026. The old **1990 Census Tracts for WH** (356) still points to this TIFF. The active 1990 overlay uses mosaic 364. |
+| Test Styles and YEAR (2609) | 309 | Indexed in **TestCensusTracts** (359) September 16. Sheet deleted September 19. Errors ended three seconds before the September 21 request to delete the mosaic. |
+| Test 1949 WH Tracts (2610) | 16 | Deleted September 19 at 10:18:29 Eastern. **1930 Census Tracts** (360) still referenced it at 10:19:09–10:19:10. The index was rebuilt with sheet 2614 at 14:20:04. |
+| 1940 WH Census Tracts (2612) | 1 | At 01:42:08 on September 19 a client requested the literal `/maps/tile/2612/z/x/y` template. The sheet was unrectified and was deleted at 10:20:26. Covered by `93f3697`. |
+
+The previous deletion callback looked up visible mosaics after removing their membership rows. Commit `098fe57` captures all affected IDs before destruction and refreshes their indexes. The four still-stale mosaics account for 1,776 failures. Run the existing index audit and repair on the replacement host. The other two mosaics account for 325 failures and no longer reference these sheets. Local rendering and index task tests at `dcf7ad5` passed (22 tests, 850 assertions, seed 56577), including shared-sheet deletion, cached imagery, empty mosaics and stale index repair.
 
 ### The 1,288 errors for files that existed at inspection
 
