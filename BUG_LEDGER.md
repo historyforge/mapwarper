@@ -9,7 +9,8 @@ Review through `1cd4a03` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| 76 unknown formats and four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
+| Mosaic outlines stop after 50 sheets | Chromium loaded only the first page of 276 rectified sheets. Nine active mosaics exceed 50. Verify complete, unique outlines across page boundaries and keep incomplete loads visible. |
+| Four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
@@ -27,6 +28,14 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 76 unknown format errors
+
+All returned HTTP 406. About 75 look automated. One address requested 41 paths ending in `.map`, 24 home page errors coincided with probes of unrelated software or configuration files from the same clients, and ten occurred during archive and database dump scans. Concurrent log lines make individual probe paths uncertain.
+
+The remaining request was an HTML GET for `/layers/302/maps` (Schenectady Sanborn-1965). The client also requested Schenectady City 1940 EDs and WMS URLs for both mosaics. Its identity is uncertain. The internal endpoint serves JSON and XML. All 1,852 other observed requests to the mosaic maps endpoint specified JSON. Local requests confirmed that JSON, XML and the documented `/api/v1/layers/:id/maps` work. No broken HTML link was established.
+
+**Separate viewer defect.** On `37833df`, a local Chromium probe of a 276-sheet test mosaic captured one successful `/layers/:id/maps?format=json` request. The response advertised six pages. Turning on map outlines showed only 50 features. The same test showed 50 of 51 at the page boundary. `layer-maps.js` loads only the first page. The inventory lists nine active mosaics with more than 50 warped sheets. This affects the MapWarper outline overlay, independently of WMS tile rendering.
 
 ### The 754 missing record errors
 
