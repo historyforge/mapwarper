@@ -249,6 +249,7 @@ ca:
       update_needs_confirmation: Has actualitzat el teu compte amb èxit, però hem de verificar la teva nova adreça electrònica. Comprovau el correu electrònic i fes clic a l'enllaç de confirmació per confirmar la teva nova adreça de correu electrònic.
       updated: Has actualitzat el teu compte correctament.
     sessions:
+      form_expired: El formulari d’inici de sessió ha caducat. Torna a iniciar la sessió.
       already_signed_out: Has tancat la sessió correctament.
       new:
         header: Entrar

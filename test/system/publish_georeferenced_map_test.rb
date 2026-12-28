@@ -40,6 +40,34 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     WebMock.disable_net_connect!
   end
 
+  test 'a stale sign-in tab recovers and returns to the current upload destination' do
+    user = create(:user)
+    visit new_user_session_path
+    assert_selector 'form#new_user'
+
+    # Keep the original form open while a new session requests the upload page.
+    page.driver.browser.manage.delete_all_cookies
+    other_tab = open_new_window
+    within_window(other_tab) do
+      visit new_map_path
+      assert_current_path new_user_session_path
+    end
+    other_tab.close
+
+    fill_in 'user_email', with: user.email
+    fill_in 'user_password', with: user.password
+    find('form#new_user input[type=submit]').click
+    assert_selector '#alert', text: 'Your sign-in form has expired. Please sign in again.'
+    assert_current_path new_user_session_path
+    assert_field 'user_password', with: ''
+
+    fill_in 'user_email', with: user.email
+    fill_in 'user_password', with: user.password
+    find('form#new_user input[type=submit]').click
+    assert_current_path new_map_path
+    assert_field 'map_title'
+  end
+
   test 'an administrator can place control points and publish a mosaic for a WMS consumer' do
     map = upload_scan
 

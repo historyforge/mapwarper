@@ -249,6 +249,7 @@ nl:
       update_needs_confirmation: Het updaten van uw account is gelukt, maar u moet uw nieuwe e-mailadres bevestigen. U ontvangt een bevestigingslink per e-mail, waarmee u uw nieuwe adres kan bevestigen.
       updated: Het updaten van uw account is gelukt.
     sessions:
+      form_expired: Het inlogformulier is verlopen. Log opnieuw in.
       already_signed_out: Uitloggen is gelukt.
       new:
         header: Log in
