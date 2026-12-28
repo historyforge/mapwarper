@@ -27,7 +27,7 @@ json.set! :data do
     json.title title
     json.description item.description
     json.href href
-    json.thumb thumb
+    json.thumb image_path(thumb)
     json.tiles tiles if item.rectified_imagery?
     json.year year
   end

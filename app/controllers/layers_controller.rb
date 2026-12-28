@@ -6,7 +6,7 @@ class LayersController < ApplicationController
   before_action :find_layer, :only => [:show, :export, :metadata, :toggle_visibility, :update_year, :publish, :remove_map, :merge, :maps, :thumb, :comments, :trace, :id]
   before_action :check_if_layer_is_editable, :only => [:edit, :update, :remove_map, :update_year, :update, :destroy]
 
-  rescue_from ActiveRecord::RecordNotFound, :with => :bad_record
+  include MissingMapOrLayer
   helper :sort
   include SortHelper
   include XyzTiles
@@ -528,17 +528,6 @@ class LayersController < ApplicationController
     end
   end
   
-  def bad_record
-    #logger.error("not found #{params[:id]}")
-    respond_to do | format |
-      format.html do
-        flash[:notice] = t('layers.show.not_found')
-        redirect_to :action => :index
-      end
-      format.json {render :json => {:stat => "not found", :items =>[]}.to_json, :status => 404}
-    end
-  end
-
   def store_location
     case request.parameters[:action]
     when "metadata"

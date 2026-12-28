@@ -30,6 +30,40 @@ class RoutingErrorsTest < ActionDispatch::IntegrationTest
     Rails.logger.stop_broadcasting_to(logger)
   end
 
+  test 'missing map and mosaic imagery and exports return 404 without format exceptions' do
+    %w[/maps/99999.kml /layers/99999.kml /maps/99999/gcps.csv
+       /maps/tile/99999/1/0/0 /mosaics/tile/99999/1/0/0
+       /maps/tile/99999/1/0/0.png /mosaics/tile/99999/1/0/0.png].each do |path|
+      get path
+      assert_response :not_found, path
+      assert_nil request.env['action_dispatch.exception']
+      assert_empty response.body
+    end
+  end
+
+  test 'missing WMS targets return 404 regardless of image format or browser Accept header' do
+    image = { service: 'WMS', version: '1.1.1', request: 'GetMap', format: 'image/png',
+              layers: 'image', srs: 'EPSG:3857', bbox: '1,2,3,4', width: 256, height: 256 }
+    [wms_map_path(99999), wms_layer_path(99999)].each do |path|
+      [{ service: 'WMS', request: 'GetCapabilities' }, image, image.transform_keys { |k| k.to_s.upcase }].each do |query|
+        get path, params: query, headers: { 'Accept' => 'text/html,image/png,*/*' }
+        assert_response :not_found, path
+        assert_nil request.env['action_dispatch.exception']
+        assert_empty response.body
+      end
+    end
+  end
+
+  test 'missing map and mosaic pages retain HTML redirects and JSON errors' do
+    { map_path(99999) => maps_path, layer_path(99999) => layers_path }.each do |path, index|
+      get path
+      assert_redirected_to index
+      get "#{path}.json"
+      assert_response :not_found
+      assert_equal({ 'stat' => 'not found', 'items' => [] }, response.parsed_body)
+    end
+  end
+
   test 'textual sources are visible without generating relative links on lists and details' do
     map = create(:available_map, source_uri: 'Library of Congress')
     layer = create(:layer_with_maps, source_uri: '1933')

@@ -18,7 +18,7 @@ class MapsController < ApplicationController
   #skip_before_action :verify_authenticity_token, :only => [:save_mask, :delete_mask, :save_mask_and_warp, :mask_map, :rectify, :set_rough_state, :set_rough_centroid]
   before_action :set_wms_format, :only => :wms
 
-  rescue_from ActiveRecord::RecordNotFound, :with => :bad_record
+  include MissingMapOrLayer
 
   helper :sort
   include SortHelper
@@ -802,17 +802,6 @@ class MapsController < ApplicationController
     end
   end
 
-  def bad_record
-    #logger.error("not found #{params[:id]}")
-    respond_to do | format |
-      format.html do
-        flash[:notice] = t('maps.show.not_found')
-        redirect_to :action => :index
-      end
-      format.json {render :json => {:stat => "not found", :items =>[]}.to_json, :status => 404}
-    end
-  end
-  
   #only allow editing by a user if the user owns it, or if and editor tries to edit it
   def check_if_map_is_editable
     if user_signed_in? and (current_user.own_this_map?(params[:id])  or current_user.has_role?("editor"))

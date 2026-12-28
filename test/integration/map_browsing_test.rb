@@ -77,6 +77,28 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
                  JSON.parse(response.body).fetch('data').first.fetch('tiles')
   end
 
+  test 'basemap search links to real placeholder assets and preserves uploaded thumbnails' do
+    missing = create(:basic_map, title: 'Hilltown missing', status: :warped, public: true)
+    empty = create(:layer, name: 'Hilltown empty', is_visible: true)
+    restricted = create(:layer, name: 'Hilltown restricted', is_visible: true)
+    restricted.maps << create(:available_map, public: false)
+    sheet = create(:index_map, title: 'Hilltown sheet', status: :warped, public: true)
+    mosaic = create(:layer, name: 'Hilltown mosaic', is_visible: true)
+    mosaic.maps << sheet
+
+    get search_path(format: :json, query: 'Hilltown')
+    assert_response :success
+    thumbs = response.parsed_body.fetch('data').to_h { |item| item.values_at('title', 'thumb') }
+    assert_equal sheet.upload.url(:thumb), thumbs.fetch(sheet.title)
+    assert_equal sheet.upload.url(:thumb), thumbs.fetch(mosaic.name)
+    { missing.title => 'missing.png', empty.name => 'missing.png', restricted.name => 'private.png' }.each do |title, filename|
+      get URI.join(map_url(sheet), thumbs.fetch(title)).to_s
+      assert_response :success
+      assert_equal 'image/png', response.media_type
+      assert_equal File.binread(Rails.root.join('app/assets/images', filename)), response.body.b
+    end
+  end
+
   test 'changing map type from a mosaic returns the confirmation to the form' do
     sign_in create(:editor)
     layer = create(:layer_with_maps)
