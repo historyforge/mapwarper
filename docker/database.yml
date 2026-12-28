@@ -1,0 +1,13 @@
+production:
+  adapter: postgis
+  host: db
+  database: mapwarper
+  username: mapwarper
+  pool: 5
+
+test:
+  adapter: postgis
+  host: db
+  database: mapwarper_test
+  username: mapwarper
+  pool: 5

@@ -1,0 +1,32 @@
+name: mapwarper-test
+
+services:
+  db:
+    environment:
+      POSTGRES_DB: mapwarper_test
+
+  test:
+    build:
+      context: .
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+      renderer:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
+      MAPSCRIPT_SOCKET: /run/mapwarper/mapscript.sock
+      # Rails creates temporary rasters and indexes that MapScript must read.
+      TMPDIR: /run/mapwarper
+      SE_CHROMEDRIVER: /usr/bin/chromedriver
+      MAPWARPER_CHROME_NO_SANDBOX: "1"
+    volumes:
+      - socket:/run/mapwarper
+      - ./test:/app/test:ro
+    command: ["sh", "-ec", "bundle exec rails db:schema:load && bundle exec rails test && bundle exec rails test:system"]
+
+# Chromium can only reach the test stack, with no external network access.
+networks:
+  default:
+    internal: true

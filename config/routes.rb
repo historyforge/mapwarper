@@ -1,4 +1,5 @@
 Rails.application.routes.draw do
+  get "/up", to: "rails/health#show"
   root 'home#index'
   get '/about' => 'home#about', :as => 'about'
   get '/help' => 'home#help', :as => 'help'

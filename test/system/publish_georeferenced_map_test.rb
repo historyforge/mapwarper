@@ -12,6 +12,9 @@ Capybara.register_driver :mapwarper_chrome do |app|
   options.add_argument('--headless')
   options.add_argument('--window-size=1400,1000')
   options.add_argument('--disable-dev-shm-usage')
+  # WebMock covers Ruby requests only. Keep the browser on local resources too,
+  # so third-party fonts and basemaps cannot block navigation in isolated CI.
+  options.add_argument('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost')
   options.add_argument('--no-sandbox') if ENV['MAPWARPER_CHROME_NO_SANDBOX'] == '1'
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: options)
 end
@@ -42,7 +45,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
 
     visit warp_map_path(map)
     find('#from_map [title^="Add Control Point"]').click
-    click_link 'controlPointLink'
+    open_panel 'controlPointLink', '#gcp_table_div'
 
     points = [
       [25, 20, -76.507, 42.450],
@@ -58,7 +61,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     end
 
     visit warp_map_path(map)
-    click_link 'controlPointLink'
+    open_panel 'controlPointLink', '#gcp_table_div'
     assert_selector '#gcp_list tr', count: 4
     map.gcps.order(:id).zip(points).each do |point, (x, y, lon, lat)|
       assert_in_delta x, point.x, 0.5
@@ -68,7 +71,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
       assert_in_delta lat, point.lat, 0.00022
     end
 
-    click_link 'advancedLink'
+    open_panel 'advancedLink', '#advanced_form_options'
     find('select[name="transform_options"] option[value="p3"]').select_option
     find('#warp_button').click
     assert_selector '#gcp_notice', text: 'This transformation needs at least 10 control points. Add 6 more.'
@@ -127,12 +130,12 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
   test 'an administrator can import control points from a CSV' do
     map = upload_scan
     visit warp_map_path(map)
-    click_link 'controlPointLink'
+    open_panel 'controlPointLink', '#gcp_table_div'
     upload_control_points
     assert_current_path map_path(map), ignore_query: true
 
     visit warp_map_path(map)
-    click_link 'controlPointLink'
+    open_panel 'controlPointLink', '#gcp_table_div'
     assert_selector '#gcp_list tr', count: 4
     assert_equal %w[Northeast Northwest Southeast Southwest], map.gcps.order(:name).pluck(:name)
   end
@@ -153,6 +156,15 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
   end
 
   private
+
+  # During the slide, controls inside and below the panel are already visible
+  # but their screen positions are still changing.
+  def open_panel(link, selector)
+    click_link link
+    assert_selector(selector, visible: true) do |panel|
+      panel.evaluate_script('!jQuery(this).is(":animated")')
+    end
+  end
 
   def upload_scan
     publisher = create(:admin)

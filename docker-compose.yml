@@ -1,0 +1,90 @@
+name: mapwarper-local
+
+services:
+  db:
+    build:
+      context: .
+      target: db
+    environment:
+      POSTGRES_DB: mapwarper
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bin/compose-init first}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$APP_DB_PASSWORD" psql -X -h 127.0.0.1 -U mapwarper -d "$$POSTGRES_DB" -c 'SELECT postgis_version()'
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  renderer:
+    build:
+      context: .
+      target: renderer
+    environment:
+      MAPSCRIPT_SOCKET: /run/mapwarper/mapscript.sock
+      MAPSCRIPT_WORKERS: ${MAPSCRIPT_WORKERS:-2}
+    volumes:
+      - socket:/run/mapwarper
+      - maps:/app/public/mapimages:ro
+      - indexes:/app/db/maptileindex:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--unix-socket", "/run/mapwarper/mapscript.sock", "http://localhost/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      db:
+        condition: service_healthy
+      renderer:
+        condition: service_healthy
+    environment:
+      BASE_URL: localhost:8080
+      PGPASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Missing Rails secret}
+      MAPSCRIPT_SOCKET: /run/mapwarper/mapscript.sock
+    volumes:
+      - socket:/run/mapwarper
+      - maps:/app/public/mapimages
+      - indexes:/app/db/maptileindex
+      - uploads:/app/public/uploads
+      - storage:/app/storage
+      - import_metadata:/app/db/imports
+      - import_logs:/app/log/imports
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/up"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  proxy:
+    image: caddy:2.11.9-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  postgres:
+  socket:
+  maps:
+  indexes:
+  uploads:
+  storage:
+  import_metadata:
+  import_logs:
+  caddy_data:
+  caddy_config:

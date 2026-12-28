@@ -57,17 +57,63 @@ Groups of maps can be made into "mosaics" that will stitch together the composit
   * Dutch
   * Japanese
 
-## Ruby & Rails
+## Run locally with Docker Compose
 
-* Rails 4
-* Ruby 2.4
+Use Docker with Compose v2 (tested on 2.18.1) and OpenSSL. The local
+project runs Rails 8.1 on Ruby 4.1 in production mode with a separate Python
+MapScript service, PostgreSQL 17 with PostGIS, and Caddy. Only Caddy publishes
+ports, both on IPv4 loopback. This setup is for an isolated local database.
 
-## Database
+From the repository root on first install:
 
-* Postgresql 8.4+
-* Postgis 1.5+
+```sh
+bin/compose-init
+docker compose build
+docker compose up -d --wait db renderer
+docker compose run --rm --no-deps web bundle exec rails db:prepare
+docker compose up -d --wait
+```
 
-## Installation Dependencies
+`bin/compose-init` creates a private, Git-ignored `.env` and refuses to
+overwrite it. If you already have one, add the three values shown in that
+script using fresh random secrets. Keep them with this installation. The
+database credentials take effect when PostgreSQL initializes its volume.
+The web process uses a separate non-superuser role.
+
+Open [MapWarper](http://localhost:8080). Public signup is closed. To create
+a confirmed local administrator, run the following interactive command once.
+No outbound mail, social sign-in or external map service keys are configured.
+
+```sh
+docker compose exec web bundle exec rails runner docker/create-admin.rb
+```
+
+Caddy also serves `https://localhost:8443` with its local certificate authority.
+To verify TLS without changing system trust, run:
+
+```sh
+mkdir -p tmp
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt tmp/compose-root.crt
+curl --fail --cacert tmp/compose-root.crt https://localhost:8443/up
+```
+
+Check status with `docker compose ps` and logs with `docker compose logs -f`.
+Stop with `docker compose down` and resume with `docker compose up -d --wait`.
+Keep the named volumes. Removing volumes deletes the database, source images,
+uploads, indexes, import metadata and logs, retained failed uploads and Caddy state. Source code is
+copied at build time. After code changes, rebuild, prepare the database and
+restart using the first-install sequence after `bin/compose-init`.
+
+The renderer reads the same TIFFs and mosaic indexes as Rails at identical
+paths on read-only mounts. A private socket connects them. Check a real WMS
+request after uploading and rectifying a map. The health probes alone only
+check Rails boot, database access and the renderer's HTTP interface.
+
+For a public installation, the local proxy configuration and host settings
+must be replaced with the real domain, HTTP-to-HTTPS redirects and public
+certificate issuance. Do not expose the local stack to the Internet.
+
+## Historical installation dependencies
 
 Check out the Vagrant section lower down in the readme if you want to get started quickly. Also view the lib/vagrant/provision.sh file to see what needs to get installed.
 
@@ -154,6 +200,28 @@ until it exits successfully with zero candidates. Mosaics without rectified
 sheets have no index or spatial bounds and return HTTP 204 for WMS and XYZ.
 
 ## Running the Rails tests
+
+### Docker Compose
+
+With the local secrets initialized, run these commands from the checkout.
+The test project has its own PostGIS database, renderer, socket and volumes.
+Its default command reloads the test schema and runs the regular and system
+suites. Keep the project name separate from the running application.
+
+```sh
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml build db renderer test
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml run --rm test
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml down
+```
+
+Rebuild after changing application code. Tests are mounted read-only from the
+checkout. Capybara serves Rails inside the test container. Chromium runs as
+the unprivileged application user with its browser sandbox disabled because
+Docker Desktop blocks namespace creation. The test network is internal and
+the browser is for trusted local tests only. This suite does not exercise
+Caddy or production TLS.
+
+### Without Docker
 
 Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
 available on `PATH`. Start the renderer as described above before running the

@@ -2,6 +2,7 @@ source 'https://rubygems.org'
 
 gem 'dotenv'
 gem 'csv'
+gem 'rexml'
 gem 'excon', '>= 0.109.0', '< 2'
 gem 'json', '~> 2.0', require: false
 gem 'matrix', require: false
@@ -96,8 +97,8 @@ group :development do
 end
 
 group :test do
-  gem 'capybara', '~> 3.35.0'
-  gem 'selenium-webdriver', '~> 3.142'
+  gem 'capybara', '~> 3.40'
+  gem 'selenium-webdriver', '~> 4.26'
   gem 'mocha'
   gem 'factory_bot_rails'
   gem 'webmock'
