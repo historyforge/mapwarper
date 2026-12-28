@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `7ead057` on local `master`, December 27, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `070f49f` on local `master`, December 27, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -9,7 +9,7 @@ Review through `7ead057` on local `master`, December 27, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| 58,933 routing errors, 754 missing records, 76 unknown formats and four failed CSRF checks | No confirmed first-party defect in these totals. Group by path, method, referring page and client before changing routes or validation. Prioritize broken links from MapWarper or a live Forge. |
+| 754 missing records, 76 unknown formats and four failed CSRF checks | No confirmed first-party defect in these totals. Group by path, method, referring page and client before changing routes or validation. Prioritize broken links from MapWarper or a live Forge. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
@@ -27,6 +27,28 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 58,933 routing errors
+
+**An estimated 53,871 requests (91.4%) were automated.** This estimate includes scanners as well as crawlers. The evidence does not support an exact count of search crawlers or human visits. Each request enters the first matching category.
+
+| Evidence | Count |
+|---|---:|
+| Probe-like paths for unrelated software, configuration, credentials or administrative endpoints, excluding known application paths and source labels | 43,506 |
+| Other paths from an address requesting at least ten distinct unmatched paths in the same clock hour | 10,188 |
+| Additional requests from Meta's network or with crawler-like user agents | 177 |
+| Unclassified | 5,062 |
+| **Total** | **58,933** |
+
+The archive contains 58,458 GETs, 471 POSTs, two OPTIONS and two DELETEs. Matching on worker, method, path and a five-second window associated 51,325 errors with a request address. Of 6,393 matches to retained Nginx 404s by address, method, path and time (within two seconds), 31 carried bot or crawler user-agent strings. Across the archive 176 requests came from [Meta’s network](https://bgp.he.net/net/57.141.0.0/16). These signals overlap the categories above. The short Nginx sample cannot identify agents for the whole archive.
+
+**Broken links and clients.** These counts describe destinations and overlap the traffic classification.
+
+* 2,221 paths ended in one of twelve stored source labels, including 847 for Library of Congress. The inspection found 34 maps and six mosaics with nonempty sources lacking an HTTP(S) prefix. The list and detail views rendered these citations as relative links. A crawler could follow the same broken link as a human. The fix preserves the stored metadata and presents text citations as text.
+* 126 requests on September 21 used `/mosaics/wms365` over about two and a half minutes. Walnut Hills' active **2000–2020 Census Tracts** overlay now uses `/mosaics/wms/365`. No alias was added for the typo.
+* 28 thumbnail requests referenced eight maps that were subsequently absent at inspection. No current record was found to repair. Requests for paths such as `/mosaics/200/export` were not traced to a generated link.
+
+**Handling misses.** `070f49f` returns ordinary 404s with a short log entry for unmatched routes outside development. It preserves development route diagnostics and does not rescue exceptions raised by application code. [Request tests](test/integration/routing_errors_test.rb) cover HTML, JSON, HEAD, OPTIONS and DELETE, log output, source text and web links. The local regular suite passed 190 tests and 1,537 assertions on the committed dependency set.
 
 ### The 1,111 truncated WMS requests
 
