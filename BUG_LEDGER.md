@@ -1,6 +1,6 @@
 # MapWarper bug ledger
 
-Review through `72b6f91` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
+Review through `53974a8` on local `master`, December 28, 2026. The evidence comes from the HFMaps Puma log recovered for September 7 through December 26, the subsequent database and file inspection, and local upgrade tests. Counts describe historical occurrences. One request can produce multiple lines. The tables below break down related categories and should not be added together.
 
 **Deployment status.** The two operational fixes below were applied on HFMaps. Application fixes were tested locally. Production data repairs are deferred until the replacement server. The historical log cannot measure the effect of undeployed fixes.
 
@@ -9,7 +9,6 @@ Review through `72b6f91` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| Invalid regional KML input | On maps and mosaics, reject malformed or zero-area DBOX parameters with 400 before generating WMS links. Keep valid regional exports working. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
 ## Log reconciliation
@@ -92,7 +91,7 @@ No valid WMS request was identified among these 100. Only two matched retained N
 
 The four historic KML sources were Map of the City of Auburn, New York, 1916 (743), Schdy County 1940 EDs Glenville (2603), 1940 WH Census Tracts (2612, deleted) and pic 1 (2705). The three point requests were for Cortland Sanborn 1908 Page 27 (2149), Schenectady topo 1927-174 (2521) and Schenectady Transportation Map (2356).
 
-**Local replay on `8577ac3`.** Representative malformed requests to both WMS endpoints returned HTTP 200 with XML ServiceExceptionReport bodies. Valid capabilities and raster requests worked. The unrectified map KML request returned 404 and both valid regional KML exports led to PNGs. Direct requests to either regional KML endpoint with `DBOX=,,,,1`, `DBOX=0.0` or a draw order ending in `]]` returned 500. A syntactically complete all-zero box generated an unusable WMS link. Validate the KML input at its source.
+**Local replay on `8577ac3`.** Representative malformed requests to both WMS endpoints returned HTTP 200 with XML ServiceExceptionReport bodies. Valid capabilities and raster requests worked. The unrectified map KML request returned 404 and both valid regional KML exports led to PNGs. Direct requests to either regional KML endpoint with `DBOX=,,,,1`, `DBOX=0.0` or a draw order ending in `]]` returned 500. A syntactically complete all-zero box generated an unusable WMS link. The regional KML fix below rejects these inputs before rendering.
 
 ### The 1,111 truncated WMS requests
 
@@ -146,6 +145,7 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 | Missing map and mosaic targets produced secondary format errors | Return empty 404s for missing WMS targets, XYZ tiles, KML and control point CSV. Request tests cover both controllers, including extensionless tiles, and preserve page redirects and JSON errors. | `1cd4a03` |
 | Anonymous mosaic comments raised 30,314 template errors | Use the Devise user sign-in route. Request tests follow the visitor link and check the signed-in form. | `aac949a` |
 | JOSM templates were navigable before substitution | Show copyable text for maps and mosaics. Verified substituted EPSG:4326 and EPSG:3857 requests and retained working capabilities links. | `164a272` |
+| Malformed KML `DBOX` requests raised 500s or generated broken WMS links | Both map and mosaic exports return an empty 400 for invalid coordinates, extents or draw orders. Subdivision stops before draw order overflow or a zero-area child. Request tests cover malformed inputs and follow valid overlays to rendered pixels. | `53974a8` |
 | KML produced invalid or unusable regional overlays | Share the builder, preserve HTTPS and localized URLs, and correct regional loading. Validated 48 sampled documents against the schema. Chrome followed imagery links and checked pixels. Google Earth itself was not tested. | `f60aabc` |
 | Empty mosaics raised 517 KML exceptions | Return 404 for KML without rectified imagery. Covered both map and mosaic routes. | `93f3697` |
 | Export popups linked literal XYZ templates and the application advertised unavailable imagery | Offer copyable templates only for eligible imagery. Check export tabs, popups, search and API output. Preserve source previews. Chrome verified copy and paste. | `93f3697` |
@@ -222,6 +222,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
 
 ## Verification record
+
+At `53974a8`, 203 regular tests (1,895 assertions, seed 20988) and six Chromium tests (167 assertions, seed 15854) passed locally with no failures, errors or skips. KML request tests checked 26 invalid inputs on each endpoint, draw order and precision limits, and valid WMS imagery.
 
 At `72b6f91`, 200 regular tests (1,647 assertions, seed 39515) and six Chromium tests (167 assertions, seed 16363) passed locally with no failures, errors or skips. The sign-in recovery tests ran with CSRF protection enabled.
 
