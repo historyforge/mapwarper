@@ -10,6 +10,7 @@ class LayersController < ApplicationController
   helper :sort
   include SortHelper
   include XyzTiles
+  include RegionalKml
   
   def comments
     @html_title = "comments"
@@ -251,7 +252,7 @@ class LayersController < ApplicationController
         format.json {render :json => @layer.to_json(:except => [:uuid, :parent_uuid, :description])}
         format.json {render :json => {:stat => "ok", :items => @layer}.to_json(:except => [:uuid, :parent_uuid, :description]), :callback => params[:callback] }
         format.xml {render :xml => @layer.to_xml(:except => [:uuid, :parent_uuid, :description])}
-        format.kml {render :action => "show_kml", :layout => false}
+        format.kml { render_kml }
       end
     end
   end

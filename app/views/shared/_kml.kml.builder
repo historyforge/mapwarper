@@ -2,15 +2,13 @@
 xml.instruct! :xml
 xml.kml(xmlns: 'http://www.opengis.net/kml/2.2') do
   xml.Document do
-    if params[:DBOX]
-      west, south, east, north, order = params[:DBOX].split(',')
-      extent = [west, south, east, north].map { |value| Float(value) }
-      order = Integer(order, 10)
+    if @kml_region
+      extent = @kml_region.extent
       kml_region(xml, extent)
 
       xml.GroundOverlay do
         xml.TimeStamp { xml.when(year) } if year.present?
-        xml.drawOrder(order)
+        xml.drawOrder(@kml_region.order)
         xml.Icon do
           query = { service: 'WMS', version: '1.1.1', request: 'GetMap', srs: 'EPSG:4326',
                     width: 256, height: 256, format: 'image/png', transparent: true,
@@ -20,11 +18,8 @@ xml.kml(xmlns: 'http://www.opengis.net/kml/2.2') do
         xml.LatLonBox { kml_box(xml, *extent) }
       end
 
-      west, south, east, north = extent
-      [west, (west + east) / 2, east].each_cons(2) do |left, right|
-        [south, (south + north) / 2, north].each_cons(2) do |bottom, top|
-          kml_network_link(xml, resource, [left, bottom, right, top], order + 1)
-        end
+      @kml_region.each_child do |bounds, order|
+        kml_network_link(xml, resource, bounds, order)
       end
     else
       xml.name(title)

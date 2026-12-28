@@ -183,6 +183,44 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     assert_equal '1900', tile.at_xpath('//GroundOverlay/TimeStamp/when').text
   end
 
+  test 'map and mosaic KML reject malformed and unusable regional requests' do
+    invalid = [
+      '', ',,,,1', '0.0', '0,0,0,0,2]]', '0,0,0,0,1',
+      '0,0,1,1', '0,0,1,1,1,', '0,0,1,1,1,2', '0,0,1,1,2]]',
+      'bad,0,1,1,1', '0,0,0x10,1,1', '0,0,NaN,1,1', '0,0,1,1e999,1',
+      '1,0,1,1,1', '0,1,1,1,1', '1,0,-1,1,1', '0,1,1,-1,1',
+      '-181,0,1,1,1', '0,-91,1,1,1', '0,0,181,1,1', '0,0,1,91,1',
+      '0,0,1,1,1.5', '0,0,1,1,2147483648', '0,0,1,1,-2147483649',
+      ['0,0,1,1,1'], { west: '0' }
+    ]
+    [map_path(@map, format: :kml), layer_path(@layer, format: :kml)].each do |path|
+      invalid.each do |dbox|
+        get path, params: { DBOX: dbox }
+        assert_response :bad_request, "#{path} DBOX=#{dbox.inspect}"
+        assert_empty response.body
+        assert_nil request.env['action_dispatch.exception']
+      end
+    end
+  end
+
+  test 'regional KML accepts geographic limits and never links to an overflowing draw order' do
+    options = { format: :kml, protocol: 'https', DBOX: '-1.8e2,-90,180,90,2147483647' }
+    [map_url(@map, options), layer_url(@layer, options)].each do |url|
+      tile = fetch_kml(url)
+      assert_equal '2147483647', tile.at_xpath('//GroundOverlay/drawOrder').text
+      assert_empty tile.xpath('//NetworkLink')
+      image = tile.at_xpath('//GroundOverlay/Icon/href').text
+      assert_equal 'https', URI(image).scheme
+      assert_equal '-180.0,-90.0,180.0,90.0', Rack::Utils.parse_query(URI(image).query).fetch('bbox')
+    end
+  end
+
+  test 'regional KML stops subdividing when a midpoint rounds to an edge' do
+    tile = fetch_kml(map_url(@map, format: :kml, protocol: 'https', DBOX: '1,0,1.0000000000000002,1,53'))
+    assert_equal '53', tile.at_xpath('//GroundOverlay/drawOrder').text
+    assert_empty tile.xpath('//NetworkLink')
+  end
+
   test 'multi-mosaic WMS advertises and serves public mosaics only' do
     url = "/layers/#{@layer.id}/wms2"
     get url, params: GET_MAP.merge('REQUEST' => 'GetCapabilities')

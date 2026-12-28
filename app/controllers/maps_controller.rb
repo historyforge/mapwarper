@@ -23,6 +23,7 @@ class MapsController < ApplicationController
   helper :sort
   include SortHelper
   include XyzTiles
+  include RegionalKml
   
  
   ###############
@@ -380,7 +381,7 @@ class MapsController < ApplicationController
       else
         respond_to do |format|
           format.html 
-          format.kml {render :action => "show_kml", :layout => false}
+          format.kml { render_kml }
           #format.rss {render :action=> 'show'}
           # format.xml {render :xml => @map.to_xml(:except => [:content_type, :size, :bbox_geom, :uuid, :parent_uuid, :filename, :parent_id,  :map, :thumbnail, :rough_centroid]) }
           format.json {render :json =>{:stat => "ok", :items => @map}.to_json(:except => [:content_type, :size, :bbox_geom, :uuid, :parent_uuid, :filename, :parent_id,  :map, :thumbnail, :rough_centroid]), :callback => params[:callback] }
@@ -408,7 +409,7 @@ class MapsController < ApplicationController
 
     respond_to do |format|
       format.html
-       format.kml {render :action => "show_kml", :layout => false}
+      format.kml { render_kml }
       # format.xml {render :xml => @map.to_xml(:except => [:content_type, :size, :bbox_geom, :uuid, :parent_uuid, :filename, :parent_id,  :map, :thumbnail, :rough_centroid])  }
         format.json {render :json =>{:stat => "ok", :items => @map}.to_json(:except => [:content_type, :size, :bbox_geom, :uuid, :parent_uuid, :filename, :parent_id,  :map, :thumbnail, :rough_centroid]), :callback => params[:callback] }
     end
