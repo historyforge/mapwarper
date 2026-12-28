@@ -8,7 +8,6 @@ Review through `53974a8` on local `master`, December 28, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
 ## Log reconciliation
@@ -25,6 +24,14 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The single nil thumbnail receiver
+
+On October 8 at 13:38:35 Eastern, worker 29009 returned HTTP 500 for `GET /layers/wms/30?SERVICE=WMS&VERSION=1.1.1&SLD_VERSION=1.1.0&REQUEST=GetLegendGraphic&FORMAT=image%2Fpng&LAYER=image&STYLE=&TRANSPARENT=true`. This was **Sanborn Fire Insurance Maps 1898** (30), used by Tompkins as the **1898 Sanborn Fire Insurance Atlas of Ithaca**. Nearby capabilities and map requests succeeded.
+
+The original trace points to `LayersController#thumb` at line 26, called from `#wms` at line 492. On HFMaps (`8bb8d2f`), the legend branch calls `thumb` before line 499 loads the layer. Direct Ruby calls do not run the action's `find_layer` callback. The receiver of `@layer.thumb` was nil. The first public sheet (146) had an 83×100 PNG thumbnail at inspection.
+
+Commit `c25765f` already moved the lookup before dispatch. A temporary local request test on `089b70d` replayed the exact URL and its `/mosaics/wms/30` equivalent with an uploaded fixture. Both redirects led to HTTP 200 PNGs matching the generated thumbnail byte for byte (11 assertions). This verifies local behavior. HFMaps still runs the old code.
 
 ### The four failed CSRF checks
 
@@ -168,6 +175,7 @@ Two temporary local probes used a synthetic raster and real GDAL and MapServer. 
 | File cache served stale map and mosaic renders | Verify changed pixels after same-second rewarping and sheet removal. Refresh the file cache and require client revalidation. | `0c17ff6`, `05c5fe6` |
 | Recent rectifications included the wrong map states and news used an incorrect expiry duration | Select public warped and published maps and use a one-day cache duration. Browsing tests cover the map selection. | `05c5fe6` |
 | Map type changes lost the confirmation and warped previews used the wrong mosaic ID | Return the confirmation to the form and address the associated mosaic. Covered by browsing tests. | `05c5fe6` |
+| WMS legend requests called `thumb` before loading the mosaic | Load the mosaic before dispatching GetLegendGraphic. Request tests cover empty and populated mosaics. | `c25765f`, `168f8c8` |
 | Empty and private mosaic thumbnails used incorrect asset URLs | Resolve placeholder asset paths and check public, private and empty redirects. This is separate from the single nil receiver above. | `05c5fe6` |
 | Toolbars could retain a different page language | Load translations per page in all layouts. Chrome switched English → Dutch → Japanese → Catalan → English and checked both control-point toolbars. | `d38ba73` |
 
