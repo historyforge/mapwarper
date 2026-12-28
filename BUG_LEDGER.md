@@ -9,7 +9,9 @@ Review through `25212bb` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| 754 missing records, 76 unknown formats and four failed CSRF checks | No confirmed first-party defect in these totals. Group by path, method, referring page and client before changing routes or validation. Prioritize broken links from MapWarper or a live Forge. |
+| Broken basemap picker thumbnails | Search JSON supplies relative placeholder filenames. Generate asset URLs for missing and private thumbnails and verify them from a map page. |
+| Missing imagery and export targets return 406 | Handle absent maps and mosaics explicitly with 404 for these formats. Preserve HTML redirects, JSON 404s and visibility of unrelated failures. |
+| 76 unknown formats and four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
@@ -27,6 +29,22 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The 754 missing record errors
+
+All 754 requests matched routes and ended in HTTP 406. Only seven could be matched to retained Nginx requests, all without referrers. Client attribution is approximate.
+
+| Requests | Evidence |
+|---:|---|
+| 490 | Four bursts of 256-pixel WMS GetMap requests from two addresses on September 13 and 16. The bounding boxes and nearby successful requests suggest real overlay use. |
+| 240 | KML downloads from 239 addresses, consistent with automated revisits. Audits confirm deletion before access for Walnut Hills maps 2604 (48), 2610 (44), 2609 (43), 2597 (30) and 2606 (29). Another 46 targeted missing mosaic 359. |
+| 11 | Every `/maps/missing.png` request followed `/search.json` from the same address in the same or next second. |
+| 9 | Likely crawler probes for `/maps/sitemap.xml` and `/maps/sitemap_index.xml`. |
+| 4 | GetCapabilities for map 2604, WMS for deleted map 1764, control point CSV for map 2597 and `/maps/1.0`. |
+
+**Historical overlay URLs.** New Orleans accounted for 256 requests to mosaic 215 alongside map 2501 (Sanborn 1895, Duncan Plaza). Walnut Hills accounted for 108 to mosaic 2624, 42 to 2609 and 84 to 369. The same client successfully requested *map* 2609 (Test Styles and YEAR). Mosaic 369 (Erie Canal 1917) was created on October 28, six weeks later. None of the four mosaic URLs appeared in the nine-site Forge inventory. No active Forge overlay pointed at a missing target. There is no evidence for redirecting old IDs.
+
+**Local reproduction.** Search for an empty mosaic returned `missing.png` in the JSON thumbnail field. The picker inserts it directly into an image tag, so a page at `/maps/123` resolves it as a map lookup. The private placeholder has the same relative path problem. With detailed exception pages disabled, missing WMS, KML, XYZ tile and control point CSV requests raised `ActionController::UnknownFormat` while handling `ActiveRecord::RecordNotFound`. The map and mosaic handlers only negotiate HTML and JSON. These requests bypass the unmatched-route fix.
 
 ### The 58,933 routing errors
 
