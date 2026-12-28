@@ -56,7 +56,7 @@
       <% end -%>
 
       <%- if !map.source_uri.blank? -%>
-        <%= t('maps.map.links') %>: <%= sanitize(link_to(t('maps.map.source'),map.source_uri), attributes: %w(href) )  %> |
+        <%= source_reference(map.source_uri, t('maps.map.source')) %> |
       <%- end -%>
       <% if !admin_authorized? && map.published? %>
         | <strong><%= t('maps.map.published') %> [<a href="#" title="<%= t('maps.map.published_warn') %>">?</a>]</strong>

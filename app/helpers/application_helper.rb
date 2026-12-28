@@ -1,5 +1,22 @@
 module ApplicationHelper
-  
+  # Source metadata can be a bibliographic citation or an external web address.
+  def source_reference(source, label)
+    url = source.strip
+    if external_source_url?(url)
+      link_to(label, url)
+    else
+      safe_join([label, source], ' — ')
+    end
+  end
+
+  private def external_source_url?(url)
+    # Some catalog URLs contain spaces in the path (see README_API.md).
+    uri = URI.parse(url.gsub(' ', '%20'))
+    uri.is_a?(URI::HTTP) && uri.host.present? && !uri.host.include?('%20')
+  rescue URI::InvalidURIError
+    false
+  end
+
   def admin_authorized?
     user_signed_in? && current_user.has_role?('administrator')
   end

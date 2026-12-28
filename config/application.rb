@@ -13,6 +13,7 @@ require 'rails/test_unit/railtie'
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
+require_relative '../lib/unmatched_route'
 require 'dotenv'
 require 'rgeo'
 Dotenv.load('.env', ".env.#{Rails.env}")
@@ -53,5 +54,6 @@ module Rails5Mapwarper
     config.middleware.use Rack::MethodOverride
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use ActionDispatch::Flash
+    config.middleware.use UnmatchedRoute unless Rails.env.development?
   end
 end
