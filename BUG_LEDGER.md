@@ -9,7 +9,7 @@ Review through `4097b9a` on local `master`, December 28, 2026. The evidence come
 | Finding | Evidence and next check |
 |---|---|
 | One nil thumbnail receiver | Could not reproduce on master. Direct thumbnails and WMS GetLegendGraphic passed for empty and populated mosaics in `168f8c8`. Preserve a stack trace and request parameters if it recurs. |
-| Four failed CSRF checks | Group by path, method, referring page and client before changing routes or validation. |
+| Sign-in recovery after a rejected CSRF token | Four 422s in one apparent sign-in attempt. Offer a fresh form and a clear explanation while preserving rejection of the original submission. |
 | 100 other WMS request errors | 50 lacked REQUEST, 43 were incomplete or unsupported and seven had invalid BBOX values. Check whether any first-party client generated them. |
 | Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
 
@@ -27,6 +27,12 @@ The **93,485 MapServer exceptions** consist of 68,790 unsupported SRS values, 24
 | Missing mosaic shapefiles reported while drawing | 1,196 | Another 459 standalone IO errors bring the shapefile total to 1,655. |
 | GDAL raster reads | 925 | Damaged overviews on maps 534 and 1606. Local repair verified. |
 | **Total** | **24,595** | |
+
+### The four failed CSRF checks
+
+All four were HTML POSTs to `/u/sign_in` on September 19 between 06:36:47 and 06:37:21. The same client submitted the same email and token four times with no intervening form load. Each returned 422. After another visit to `/maps/new`, a fresh sign-in form passed the CSRF check. The client requested confirmation instructions, followed a confirmation link, signed in and reached the upload page at 06:40:44. This looks like one legitimate visitor. The logs cannot establish why the original token failed.
+
+A local integration probe on `56be262` with forgery protection enabled reproduced two blank-email submissions followed by normal unconfirmed-account handling. Submitting a form from a previous session twice produced two 422s and left the visitor signed out. A fresh form allowed sign-in and return to `/maps/new`. The recovery gap is the generic rejection page. For HTML sign-in only, consider a 303 to a fresh form with a localized explanation. Discard the submitted credentials, retain diagnostic logging and never replay the POST.
 
 ### The 76 unknown format errors
 
