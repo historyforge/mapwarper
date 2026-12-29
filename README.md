@@ -170,6 +170,23 @@ bundle exec ruby -Itest test/integration/map_rendering_test.rb
 Run the endpoint tests with the renderer running, a configured test database,
 and GDAL on PATH. GDAL is still required for rectification and tile indexes.
 
+## Production cache
+
+Rails caches rendered WMS and XYZ images and other Rails cache entries in
+memory. Each Puma process has a **128 MiB** budget shared by all its threads.
+Entries are evicted as the cache fills. Restarting a process clears its cache.
+Allow for a separate budget per worker, plus Rails and rendering overhead.
+
+Set `MAPWARPER_CACHE_SIZE_MIB` to a positive whole number of MiB in the web
+process environment or Compose `.env` file. For example, to use 64 MiB, add
+`MAPWARPER_CACHE_SIZE_MIB=64` and recreate the web service with
+`docker compose up -d --force-recreate web`. Omit the variable for the default.
+An empty or invalid value prevents startup.
+
+When upgrading from the file store, existing files under `tmp/cache/rails`
+are no longer used. Remove them only after all processes using the old store
+have stopped.
+
 ## Source image conversion
 
 New uploads become available after GDAL creates the source TIFF and verifies

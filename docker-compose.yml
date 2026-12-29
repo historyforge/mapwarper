@@ -47,6 +47,7 @@ services:
         condition: service_healthy
     environment:
       BASE_URL: localhost:8080
+      MAPWARPER_CACHE_SIZE_MIB:
       PGPASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Missing Rails secret}
       MAPSCRIPT_SOCKET: /run/mapwarper/mapscript.sock

@@ -1,4 +1,5 @@
 require 'test_helper'
+require_relative '../../lib/production_cache'
 require 'open3'
 require 'tempfile'
 require 'tmpdir'
@@ -450,14 +451,12 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   end
 
   def with_render_cache
-    Dir.mktmpdir do |directory|
-      Rails.stubs(:cache).returns(ActiveSupport::Cache::FileStore.new(directory))
-      cached_at = Time.utc(2025, 1, 1, 0, 0, 0, 100_000)
-      Time.stubs(:now).returns(cached_at)
-      @map.touch
-      @layer.touch
-      yield cached_at + 0.5
-    end
+    Rails.stubs(:cache).returns(ActiveSupport::Cache.lookup_store(*ProductionCache.configuration({})))
+    cached_at = Time.utc(2025, 1, 1, 0, 0, 0, 100_000)
+    Time.stubs(:now).returns(cached_at)
+    @map.touch
+    @layer.touch
+    yield cached_at + 0.5
   end
 
   def without_renderer
