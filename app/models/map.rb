@@ -415,79 +415,61 @@ class Map < ActiveRecord::Base
     return centroid
   end
   
-  #attempts to align based on the extent and offset of the
-  #reference map's warped image
-  #results it nicer gcps to edit with later
+  class AlignmentError < StandardError; end
+
   def align_with_warped(srcmap, align = nil, append = false)
-    srcmap = Map.find(srcmap)
-    origgcps = srcmap.gcps.hard
+    source = alignment_source(srcmap)
+    west, south, east, north = get_raster_extents(source.warped_filename)
 
-    #clear out original gcps, unless we want to append the copied gcps to the existing ones
-    self.gcps.hard.destroy_all unless append == true
-
-    #extent of source from gdalinfo
-    stdin, stdout, sterr = Open3::popen3("#{GDAL_PATH}gdalinfo",  srcmap.warped_filename)
-    info = stdout.readlines.to_s
-    stringLW,west,south = info.match(/Lower Left\s+\(\s*([-.\d]+),\s+([-.\d]+)/).to_a
-    stringUR,east,north = info.match(/Upper Right\s+\(\s*([-.\d]+),\s+([-.\d]+)/).to_a
-
-    lon_shift = west.to_f - east.to_f
-    lat_shift = south.to_f - north.to_f
-
-    origgcps.each do |gcp|
-      a = Gcp.new()
-      a = gcp.clone
-      if align == "east"
-        a.lon -= lon_shift
-      elsif align == "west"
-        a.lon += lon_shift
-      elsif align == "north"
-        a.lat -= lat_shift
-      elsif align == "south"
-        a.lat += lat_shift
-      else
-        #if no align, then dont change the gcps
+    copy_alignment_points(source.gcps.hard, append) do |point|
+      case align
+      when 'east'  then point.lon += east - west
+      when 'west'  then point.lon -= east - west
+      when 'north' then point.lat += north - south
+      when 'south' then point.lat -= north - south
       end
-      a.map = self
-      a.save
     end
-
-    newgcps = self.gcps.hard
   end
 
-  #attempts to align based on the width and height of
-  #reference map's un warped image
-  #results it potential better fit than align_with_warped
-  #but with less accessible gpcs to edit
   def align_with_original(srcmap, align = nil, append = false)
-    srcmap = Map.find(srcmap)
-    origgcps = srcmap.gcps
+    source = alignment_source(srcmap)
 
-    #clear out original gcps, unless we want to append the copied gcps to the existing ones
-    self.gcps.hard.destroy_all unless append == true
-
-    origgcps.each do |gcp|
-      new_gcp = Gcp.new()
-      new_gcp = gcp.clone
-      if align == "east"
-        new_gcp.x -= srcmap.width
-
-      elsif align == "west"
-        new_gcp.x += srcmap.width
-      elsif align == "north"
-        new_gcp.y += srcmap.height
-      elsif align == "south"
-        new_gcp.y -= srcmap.height
-      else
-        #if no align, then dont change the gcps
+    copy_alignment_points(source.gcps, append) do |point|
+      case align
+      when 'east'  then point.x -= source.width
+      when 'west'  then point.x += source.width
+      when 'north' then point.y += source.height
+      when 'south' then point.y -= source.height
       end
-      new_gcp.map = self
-      new_gcp.save
+    end
+  end
+
+  private def alignment_source(srcmap)
+    source = Map.find(srcmap)
+    raise AlignmentError, 'Choose a different reference map.' if source == self
+
+    source
+  end
+
+  private def copy_alignment_points(points, append)
+    originals = points.order(:id).to_a
+    if originals.all?(&:soft?)
+      raise AlignmentError, 'The reference map has no hard control points.'
     end
 
-    newgcps = self.gcps.hard
+    with_lock do
+      gcps.hard.each(&:destroy!) unless append
+      originals.each do |original|
+        copy = original.dup
+        copy.map = self
+        yield copy
+        copy.save!
+      end
+    end
+
+    gcps.hard
   end
-  
+
   # map gets error attibute set and gcps get error attribute set
   def gcps_with_error(soft=nil)
     unless soft == 'true'

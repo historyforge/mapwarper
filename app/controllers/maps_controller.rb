@@ -679,7 +679,7 @@ class MapsController < ApplicationController
   def warp_aligned
     
     align = params[:align]
-    append = params[:append]
+    append = params[:append] == 'true' || params[:append] == true
     destmap = Map.find(params[:destmap])
 
     if destmap.status.nil? or destmap.status == :unloaded or destmap.status == :loading
@@ -698,6 +698,8 @@ class MapsController < ApplicationController
       flash.now[:notice] = t('.unknown_alignment')
       redirect_to :action => "align", :id=> params[:srcmap]
     end
+  rescue Map::AlignmentError => error
+    render plain: error.message, status: :unprocessable_entity
   end
 
 
