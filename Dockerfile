@@ -1,5 +1,5 @@
-FROM postgres:17-trixie AS db
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17-postgis-3 \
+FROM postgres:19-trixie AS db
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-19-postgis-3 \
     && rm -rf /var/lib/apt/lists/*
 COPY docker/init-db.sh /docker-entrypoint-initdb.d/
 

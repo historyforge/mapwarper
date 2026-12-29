@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bin/compose-init first}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres19:/var/lib/postgresql
     healthcheck:
       test:
         - CMD-SHELL
@@ -79,7 +79,7 @@ services:
       - caddy_config:/config
 
 volumes:
-  postgres:
+  postgres19:
   socket:
   maps:
   indexes:

@@ -4,9 +4,36 @@ This is the installation record for `hfmaps-next`. The initial application revis
 
 ## Initial verification
 
-The rehearsal used PostgreSQL 17.12, PostGIS 3.7.1 and GDAL 3.10.3.
+The original PostgreSQL 17.12 installation contained the schema, seeded roles and only smoke-test audit history. The PostgreSQL 19 rehearsal uses a new `mapwarper_postgres19` volume. The original `mapwarper_postgres` volume and `mapwarper-db:pg17-rehearsal` image remain on the host for rollback. Starting with PostgreSQL 18, the [official Docker image](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata) expects the mount at `/var/lib/postgresql` instead of `/var/lib/postgresql/data`.
 
 The smoke test returned RGBA [200, 100, 50, 255] at the center and [0, 0, 0, 0] outside the mask. Both crawler probes returned HTTP 403. After a systemd service restart, the home page, sign-in page, stylesheet, health endpoint and local TLS check passed. The database had no users, maps or control points and the TIFF directories contained no files. The unit is enabled at boot. A full host reboot and load test remain unverified.
+
+## PostgreSQL 19 verification
+
+The droplet runs PostgreSQL 19.0 with PostGIS 3.7.1. Rails connected as `mapwarper`. We repeated the masked WMS test, then recreated the database container and confirmed that the cluster ID, schema version, role count and audit count were unchanged. The data directory is `/var/lib/postgresql/19/docker`. The home page, sign-in page and health check responded over the SSH tunnel after recreation.
+
+The [isolated Docker test stack](../../README.md#running-the-rails-tests) on the Mac also used PostgreSQL 19.0 and PostGIS 3.7.1. The Rails suite passed 215 tests with 1,983 assertions, and Chromium passed seven tests with 181 assertions. Neither suite had failures, errors or skips. These checks cover a new database. A restore of historical production data remains a separate test.
+
+## Database upgrade and rollback
+
+For the empty rehearsal, the only existing rows were schema metadata, five seeded roles and sixteen audit entries for the earlier synthetic test. We kept that cluster offline. No application data was migrated. A populated installation requires a verified backup and restore plan.
+
+The change used the following sequence on the host after copying the two new files to `/root/hfmaps-next`. These commands describe the one-time transition from version 17. Skip them on a new installation. Keep the application stopped between the switch and database preparation.
+
+```sh
+cd /srv/mapwarper
+docker tag "$(docker inspect -f '{{.Image}}' mapwarper-db-1)" mapwarper-db:pg17-rehearsal
+docker build --target db -f /root/hfmaps-next/Dockerfile -t mapwarper-db:pg19-rehearsal .
+systemctl stop mapwarper
+install -m 0644 /root/hfmaps-next/Dockerfile /root/hfmaps-next/docker-compose.yml .
+docker tag mapwarper-db:pg19-rehearsal mapwarper-db:latest
+mapwarper-compose config --quiet
+mapwarper-compose up -d --no-build --wait db renderer
+mapwarper-compose run --rm -T --no-deps web bundle exec rails db:prepare
+systemctl start mapwarper
+```
+
+To roll back **before any real data is written**, first check that `docker volume inspect mapwarper_postgres` and `docker image inspect mapwarper-db:pg17-rehearsal` succeed. Stop the service, restore the original `Dockerfile` and `docker-compose.yml` from commit `f071bd1`, retag `mapwarper-db:pg17-rehearsal` as `mapwarper-db:latest`, then start the service and verify the database version and mount. Neither volume contains changes made to the other. Avoid volume pruning while keeping the rollback cluster.
 
 ## Connect from the Mac
 
@@ -70,16 +97,20 @@ bin/compose-init
 stat -c '%a %n' .env
 ```
 
-4. Copy the deployment directory from the MapWarper checkout on the Mac.
+4. From the current MapWarper checkout on the Mac, copy the deployment files and the PostgreSQL 19 build and Compose definitions. The pinned commit above predates these changes. Confirm the version and volume layout before building.
 
 ```sh
 scp -rp deploy/hfmaps-next hfmaps-next:/root/
+scp Dockerfile docker-compose.yml hfmaps-next:/root/hfmaps-next/
 ```
 
 5. Back on the droplet, install the [override](compose.yml), [Caddyfile](Caddyfile), [Compose wrapper](mapwarper-compose) and [systemd unit](mapwarper.service). The [installer](install) creates the required directories with container UID and GID 10001. It neither formats disks nor starts the application. Always use the wrapper for operations. Bare `docker compose up` would use the local project's default volumes and port settings.
 
 ```sh
 cd /srv/mapwarper
+install -m 0644 /root/hfmaps-next/Dockerfile /root/hfmaps-next/docker-compose.yml .
+grep 'FROM postgres:19-trixie' Dockerfile
+grep 'postgres19:/var/lib/postgresql' docker-compose.yml
 /root/hfmaps-next/install
 mapwarper-compose pull proxy
 mapwarper-compose run --rm -T --no-deps proxy caddy validate --config /etc/caddy/Caddyfile

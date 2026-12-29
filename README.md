@@ -61,8 +61,16 @@ Groups of maps can be made into "mosaics" that will stitch together the composit
 
 Use Docker with Compose v2 (tested on 2.18.1) and OpenSSL. The local
 project runs Rails 8.1 on Ruby 4.1 in production mode with a separate Python
-MapScript service, PostgreSQL 17 with PostGIS, and Caddy. Only Caddy publishes
+MapScript service, PostgreSQL 19 with PostGIS, and Caddy. Only Caddy publishes
 ports, both on IPv4 loopback. This setup is for an isolated local database.
+
+**Upgrading from PostgreSQL 17:** Back up the database before recreating
+the database container. The PostgreSQL 19 image uses a new Compose volume
+(`postgres19`) mounted at `/var/lib/postgresql`. Compose leaves the old
+`postgres` volume intact. A new cluster starts empty. For a populated
+installation, plan a PostgreSQL dump and restore with PostGIS and verify
+the restored maps and users before resuming writes. Never point PostgreSQL
+19 at the version 17 data directory.
 
 From the repository root on first install:
 
