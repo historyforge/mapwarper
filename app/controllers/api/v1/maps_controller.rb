@@ -1,5 +1,16 @@
 class Api::V1::MapsController < Api::V1::ApiController
   include RectificationOptions
+
+  rescue_from PixelMask::ProcessingError do |error|
+    logger.error "Mask processing failed for map #{@map.id}: #{error.message}"
+    render json: { errors: [{ title: 'Mask error', detail: 'GDAL could not process the mask.' }] },
+           status: :internal_server_error
+  end
+
+  rescue_from PixelMask::Invalid do |error|
+    render json: { errors: [{ title: 'Mask error', detail: error.message }] }, status: :unprocessable_entity
+  end
+
   before_action :authenticate_user!,       :except=>[:show, :index, :status, :gcps] 
   before_action :check_administrator_role, :only => [:publish, :unpublish]
   before_action :find_map, :only => [:show, :update, :destroy, :gcps, :rectify, :mask, :delete_mask, :crop, :mask_crop_rectify, :publish, :unpublish, :status ]
@@ -70,47 +81,27 @@ class Api::V1::MapsController < Api::V1::ApiController
     render json: { errors: [{ title: "Not enough gcps", detail: error.message }] }, status: :unprocessable_entity
   end
 
-  #post saves the mask
   def mask
-    if @map.save_mask(params[:output])
-      render :json => @map
-    else
-      render :json => { :errors => [{:title => "Mask error", :detail => "Error with saving mask"}] },:status => :unprocessable_entity
-    end
+    @map.save_mask(params[:output])
+    render json: @map
   end
-  
+
   def delete_mask
-    if @map.delete_mask
-      render :json => @map
-    else
-      render :json => {:errors =>  [{:title => "Mask error", :detail => "Error with deleting mask"}] },:status => :unprocessable_entity
-    end
+    @map.delete_mask
+    render json: @map
   end
-  
+
   def crop
-    unless  File.exist?(@map.masking_file_gml)
-      render :json => {:errors => [{:title => "Mask error", :detail => "Mask file not found"}]},:status => :unprocessable_entity
-      return false
-    end
-    if @map.mask!
-      render :json => @map
-    else
-      render :json => { :errors => [{:title => "Mask error", :detail => "Error with cropping map"}] },:status => :unprocessable_entity
-    end
+    @map.mask!
+    render json: @map
   end
-    
-  #1. save mask
-  #2. mask map
-  #3. forward on to rectify
+
   def mask_crop_rectify
-    if @map.save_mask(params[:output]) && @map.mask!
-      params[:use_mask] = "true"
-      rectify
-    else
-      render :json => { :errors => [{:title => "Saving and masking error", :detail => "Error with saving and masking map"}] },:status => :unprocessable_entity
-    end
+    @map.save_mask(params[:output], apply: true)
+    params[:use_mask] = 'true'
+    rectify
   end
-  
+
   def publish
     unless @map.status == :warped
       render :json => {:errors => [{:title =>"Map not warped", :detail => "Map is not warped so cannot be published"}]},:status => :unprocessable_entity

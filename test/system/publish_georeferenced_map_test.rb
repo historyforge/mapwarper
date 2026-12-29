@@ -68,6 +68,25 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_field 'map_title'
   end
 
+  test 'the clipping editor can submit and reload a polygon before control points exist' do
+    map = upload_scan
+    visit clip_map_path(map)
+    assert_selector '#clipmap .olMapViewport'
+    page.execute_script(<<~JS)
+      const points = [[20,10], [80,10], [80,45], [20,45]].map(([x,y]) => new OpenLayers.Geometry.Point(x,y));
+      const ring = new OpenLayers.Geometry.LinearRing(points);
+      vectors.addFeatures([new OpenLayers.Feature.Vector(new OpenLayers.Geometry.Polygon([ring]))]);
+    JS
+    find('#clip_form2 input[type=submit]').click
+    assert_selector '#maskresult', text: 'Map masked.'
+    assert_equal [20, 60], map.reload.applied_mask.fetch('coordinates').dig(0, 0, 0)
+    visit clip_map_path(map)
+    assert_selector '#clipmap svg path[id*="Polygon"]'
+    assert_equal [20, 10], page.evaluate_script('((p) => [p.x, p.y])(vectors.features[0].geometry.components[0].components[0])')
+    find('#clip_form2 input[type=submit]').click
+    assert_selector '#maskresult', text: 'Map masked.'
+  end
+
   test 'an administrator can place control points and publish a mosaic for a WMS consumer' do
     map = upload_scan
 

@@ -149,14 +149,11 @@ class User < ActiveRecord::Base
 
   #returns tiffed disk usage in units of bytes
   def calculate_disk_usage
-    user_own_maps = self.own_maps  #saves 4 calls
-
-    files = user_own_maps.map{|m| m.unwarped_filename if File.exist? m.unwarped_filename} + user_own_maps.map{| m | m.masked_src_filename if File.exist? m.masked_src_filename} + user_own_maps.map{|m | m.warped_filename if File.exist? m.warped_filename} + user_own_maps.map{|m| m.warped_png_filename if File.exist? m.warped_png_filename}
-    files.compact!
-
-    total_size = files.inject(0) {| result, file | result + File.size(file) }
-
-    return total_size
+    own_maps.sum do |map|
+      [map.unwarped_filename, map.warped_filename, map.warped_png_filename].sum do |path|
+        File.file?(path) ? File.size(path) : 0
+      end
+    end
   end
 
   protected

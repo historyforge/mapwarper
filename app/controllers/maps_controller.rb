@@ -1,11 +1,24 @@
 class MapsController < ApplicationController
   include RectificationOptions
 
+  rescue_from PixelMask::ProcessingError do |error|
+    logger.error "Mask processing failed for map #{@map.id}: #{error.message}"
+    render json: { stat: 'fail', message: 'GDAL could not process the mask.' }, status: :internal_server_error
+  end
+
+  rescue_from PixelMask::Invalid do |error|
+    if request.format.json? && %w[save_mask_and_warp rectify].include?(action_name)
+      render json: { stat: 'fail', message: error.message }
+    else
+      render plain: error.message, status: :unprocessable_entity
+    end
+  end
+
   layout 'mapdetail', :only => [:show, :edit, :preview, :warp, :clip, :align, :activity, :warped, :export, :metadata, :comments]
   
   before_action :store_location, :only => [:warp, :align, :clip, :export, :edit, :comments ]
   
-  before_action :authenticate_user!, :only => [:new, :create, :edit, :update, :destroy, :delete, :warp, :rectify, :clip, :align, :warp_align, :mask_map, :delete_mask, :save_mask, :save_mask_and_warp, :set_rough_state, :set_rough_centroid, :publish, :trace, :id, :map_type]
+  before_action :authenticate_user!, :only => [:new, :create, :edit, :update, :destroy, :delete, :warp, :rectify, :clip, :align, :warp_align, :delete_mask, :save_mask_and_warp, :set_rough_state, :set_rough_centroid, :publish, :trace, :id, :map_type]
  
   before_action :check_administrator_role, :only => [:publish, :csv]
  
@@ -445,15 +458,21 @@ class MapsController < ApplicationController
     redirect_to maps_url, :notice => t('.missing_file_flash')
   end
   
+  def get_mask
+    gml = @map.editor_mask
+    return head :not_found unless gml
+
+    expires_now
+    render body: gml, content_type: 'application/xml'
+  end
+
   def clip
     #TODO delete current_tab
     @current_tab = "clip"
     @selected_tab = 3
     @html_title = t('.title')+ @map.id.to_s
-    @gml_exists = "false"
-    if File.exist?(@map.masking_file_gml+".ol")
-      @gml_exists = "true"
-    end
+    @map.ensure_mask_migrated!
+    @gml_exists = @map.draft_mask.present?
     choose_layout_if_ajax
   end
   
@@ -625,54 +644,27 @@ class MapsController < ApplicationController
     redirect_to @map
   end
 
-  def save_mask
-    message = @map.save_mask(params[:output])
-    respond_to do | format |
-      format.html {render :text => message}
-      format.js { render :text => message} if request.xhr?
-      format.json {render :json => {:stat =>"ok", :message => message}.to_json , :callback => params[:callback]}
-    end
-  end
-
   def delete_mask
-    message = @map.delete_mask
-    respond_to do | format |
-      format.html { render :text => message}
-      format.js { render :text => message} #if request.xhr?
-      format.json {render :json => {:stat =>"ok", :message => message}.to_json , :callback => params[:callback]}
-    end
-  end
-
-  def mask_map
-    success = File.file?(@map.masking_file_gml) && @map.mask!
-    message = if success
-                t('.success')
-              elsif File.file?(@map.masking_file_gml)
-                t('.failed')
-              else
-                t('.not_found')
-              end
+    @map.delete_mask
+    message = I18n.t('maps.model.delete_mask_success')
     respond_to do |format|
       format.html { render plain: message }
       format.js { render plain: message }
-      format.json { render json: { stat: success ? "ok" : "fail", message: message }, callback: params[:callback] }
+      format.json { render json: { stat: 'ok', message: message } }
     end
   end
 
   def save_mask_and_warp
-    logger.debug "save mask and warp"
-    @map.save_mask(params[:output])
     if @map.status == :warping
-      stat = "fail"
+      @map.save_mask(params[:output])
+      stat = 'fail'
       msg = t('.masked_warp_failed')
-    elsif @map.mask!
-      params[:use_mask] = "true"
-      rectify_main
-      stat = @fail ? "fail" : "ok"
-      msg = @fail ? @notice_text : t('.masked_warped')
     else
-      stat = "fail"
-      msg = t('maps.mask_map.failed')
+      @map.save_mask(params[:output], apply: true)
+      params[:use_mask] = 'true'
+      rectify_main
+      stat = @fail ? 'fail' : 'ok'
+      msg = @fail ? @notice_text : t('.masked_warped')
     end
 
     respond_to do |format|

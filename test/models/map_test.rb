@@ -103,14 +103,10 @@ class MapTest < ActiveSupport::TestCase
   end
 
   test "converts mask to geojson" do
-    FileUtils.cp(Rails.root.join('test/fixtures/data/test.gml'), @map.masking_file_gml)
-    @map.mask!
-
-    assert_not_nil @map.mask_geojson
-    json = JSON.parse(@map.mask_geojson)
-    assert_equal "FeatureCollection", json["type"]
-  ensure
-    FileUtils.rm_f([@map.masked_src_filename, @map.masking_file_gml, @map.masking_file_gfs])
+    @map.save_mask(File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol')), apply: true)
+    json = JSON.parse(@map.reload.mask_geojson)
+    assert_equal 'FeatureCollection', json.fetch('type')
+    assert_equal 'Polygon', json.fetch('features').sole.dig('geometry', 'type')
   end
 
   test "Paperclip cleans filenames" do

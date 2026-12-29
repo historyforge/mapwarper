@@ -11,7 +11,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 20261226230000) do
+ActiveRecord::Schema.define(version: 20261229180000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
@@ -208,6 +208,9 @@ ActiveRecord::Schema.define(version: 20261226230000) do
     t.integer  "issue_year"
     t.boolean  "protect",                                                                                  default: false
     t.text     "mask_geojson"
+    t.jsonb "draft_mask"
+    t.jsonb "applied_mask"
+    t.check_constraint "draft_mask IS NULL AND applied_mask IS NULL OR draft_mask IS NOT NULL AND mask_status IS NOT NULL AND (mask_status = 0 AND applied_mask IS NULL OR mask_status = 2 AND applied_mask IS NOT NULL)", name: "maps_mask_state"
   end
 
   add_index "maps", ["bbox_geom"], name: "index_maps_on_bbox_geom", using: :gist

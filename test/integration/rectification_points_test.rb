@@ -9,8 +9,7 @@ class RectificationPointsTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
-    FileUtils.rm_f([@map.warped_filename, @map.masked_src_filename, @map.masking_file_gml,
-                    @map.masking_file_gml + '.ol', @map.masking_file_gfs])
+    FileUtils.rm_f(@map.warped_filename)
   end
 
   # Nested triangular grids give independent polynomial terms at each order.
@@ -60,14 +59,15 @@ class RectificationPointsTest < ActionDispatch::IntegrationTest
 
   test 'combined requests retain the mask and report that rectification needs more points' do
     POINTS.first(5).each { |xy| add_point(xy) }
-    params = { transform_options: 'p2', output: File.read(Rails.root.join('test/fixtures/data/test.gml.ol')) }
+    params = { transform_options: 'p2', output: File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol')) }
     message = 'This transformation needs at least 6 control points. Add 1 more.'
 
     post save_mask_and_warp_map_path(@map, format: :json), params: params
     assert_response :ok
     assert_equal({ 'stat' => 'fail', 'message' => "Map masked. #{message}" }, response.parsed_body)
     assert_equal :masked, @map.reload.mask_status
-    assert File.size?(@map.masked_src_filename)
+    assert @map.applied_mask.present?
+    refute File.exist?(@map.unwarped_filename + '_masked')
 
     patch "/api/v1/maps/#{@map.id}/mask_crop_rectify.json", params: params, as: :json
     assert_response :unprocessable_entity
@@ -76,7 +76,67 @@ class RectificationPointsTest < ActionDispatch::IntegrationTest
     assert_not File.exist?(@map.warped_filename)
   end
 
+  test 'rectification uses the applied polygon while the editor sees the latest draft' do
+    POINTS.first(3).each { |xy| add_point(xy) }
+    xml = File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol'))
+    @map.save_mask(xml, apply: true)
+    @map.save_mask(xml.gsub('20,', '65,'))
+    get "/mapimages/#{@map.id}.gml.ol"
+    assert_response :ok
+    assert_equal @map.reload.draft_mask, PixelMask.from_editor(response.body, width: 100, height: 70).geometry
+    patch "/api/v1/maps/#{@map.id}/rectify.json", params: { use_mask: true }, as: :json
+    assert_response :ok
+    assert_equal 255, alpha_at(50, 35)
+    assert_equal 0, alpha_at(50, 15)
+    refute File.exist?(@map.unwarped_filename + '_masked')
+  end
+
+  test 'an unmigrated mask cannot silently produce an unmasked warp' do
+    POINTS.first(3).each { |xy| add_point(xy) }
+    @map.update_columns(mask_status: 2)
+    patch "/api/v1/maps/#{@map.id}/rectify.json", params: { use_mask: true }, as: :json
+    assert_response :unprocessable_entity
+    refute File.exist?(@map.warped_filename)
+  end
+
+  test 'a rasterization error even with a successful exit preserves the prior warp and cleans up' do
+    POINTS.first(3).each { |xy| add_point(xy) }
+    @map.save_mask(File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol')), apply: true)
+    assert @map.warp!('-rn', '')
+    previous = File.binread(@map.warped_filename)
+    timestamp = @map.rectified_at
+    path = ENV.fetch('PATH')
+    Dir.mktmpdir do |dir|
+      tool = File.join(dir, 'gdal_rasterize')
+      File.write(tool, <<~SCRIPT)
+        #!#{RbConfig.ruby}
+        ENV['PATH'] = #{path.inspect}
+        system('gdal_rasterize', *ARGV, exception: true)
+        File.write(File.join(__dir__, 'raster'), ARGV.last)
+        warn 'ERROR 1: TopologyException'
+      SCRIPT
+      File.chmod(0o755, tool)
+      begin
+        ENV['PATH'] = "#{dir}#{File::PATH_SEPARATOR}#{path}"
+        patch "/api/v1/maps/#{@map.id}/rectify.json", params: { use_mask: true }, as: :json
+      ensure
+        ENV['PATH'] = path
+      end
+      assert_response :internal_server_error
+      refute File.exist?(File.dirname(File.read(File.join(dir, 'raster'))))
+    end
+    assert_equal previous, File.binread(@map.warped_filename)
+    assert_equal timestamp, @map.reload.rectified_at
+  end
+
   private
+
+  def alpha_at(x, y)
+    out, err, status = Open3.capture3('gdallocationinfo', '-valonly', '-b', '4', '-geoloc',
+                                     @map.warped_filename, (-76.5 + x / 1000.0).to_s, (42.4 - y / 1000.0).to_s)
+    assert status.success?, err
+    Integer(out)
+  end
 
   def add_point((x, y), soft: false)
     @map.gcps.create!(x: x, y: y, lon: -76.5 + x / 1000.0, lat: 42.4 - y / 1000.0, soft: soft)

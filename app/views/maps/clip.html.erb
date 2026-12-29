@@ -5,7 +5,7 @@
     var gml_file_exists = <%= @gml_exists %>;
     var timestamp = Math.round(new Date().getTime() / 1000.0);
 
-    var gml_url = "<%=request.protocol + request.host_with_port-%>/mapimages/<%= @map.id%>" + ".gml.ol?" + timestamp;
+    var gml_url = "<%= masking_map_path(@map) %>?" + timestamp;
       var clip_image_width = <%= @map.width %>;
       var clip_image_height = <%= @map.height %>;
       var clip_wms_url = '<%= url_for :controller => 'maps', :action => 'wms', :id => @map  -%>';
@@ -33,6 +33,8 @@
       jQuery("form#clip_form2").bind("ajax:success", function(e, data, status, xhr) {
         jqHighlight('maskresult');
         jQuery("#maskresult").html(data.message);
+      }).bind("ajax:error", function(e, xhr) {
+        jQuery("#maskresult").text(xhr.responseJSON ? xhr.responseJSON.message : "Mask request failed.");
       }).bind("ajax:before", function() {
         deselect();
         bigModalDialog2("<%= t('.clipping_wait_msg_html') %>");

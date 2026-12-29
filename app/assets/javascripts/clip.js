@@ -43,12 +43,13 @@ function clipinit() {
   if (!clipmap.getCenter()) {
     clipmap.zoomToMaxExtent();
   }
-  //if theres a file load it
-  //else make a plain one
 
   if (gml_file_exists) {
 
-    vectors = new OpenLayers.Layer.GML("GML", gml_url);
+    // OpenLayers otherwise serializes a second, null geometry as an attribute on re-save.
+    vectors = new OpenLayers.Layer.GML("GML", gml_url, {
+      formatOptions: {extractAttributes: false}
+    });
   } else {
     //console.log ("else");
     vectors = new OpenLayers.Layer.Vector("Vector Layer");

@@ -2136,7 +2136,7 @@ Uses GML to mask a portion of the map. This essentially crops the map. Masking i
 | ------------- | ---------  | 
 | GET           |  http://mapwarper.net/mapimages/{:map_id}.gml.ol |
 
-Gets a GML string containing coordinates for the polygon(s) to mask over.
+Returns the latest draft as OpenLayers GML, or HTTP 404 when no draft exists.
 No authentication required. 
 
 > ** Note: The correct way to find the path to the mask is to get the Map object and look in it's links
@@ -2147,7 +2147,7 @@ No authentication required.
 
 **Examples**
 
-http://mapwarper.net/shared/masks/7449.gml.ol 
+http://mapwarper.net/mapimages/7449.gml.ol
 
 **Response Example**
 
@@ -2163,7 +2163,9 @@ http://mapwarper.net/shared/masks/7449.gml.ol
 | ------------- | -------    | 
 | POST          | /api/v1/maps/:id/mask  |
 
-Saves a mask. Returns map json.
+Saves an editable draft and returns the map as JSON. The applied mask stays unchanged.
+Send OpenLayers GML polygons with closed rings in image pixels from the bottom left.
+Invalid, overlapping or empty polygons and masks missing the entire image return HTTP 422.
 Requires authentication.
 
 **Parameters**
@@ -2194,7 +2196,7 @@ A successful call will return the applicable map in json-api format.
 | ------------- | -------    | 
 | DELETE        |  /api/v1/maps/{:map_id}/mask |
 
-Deletes a mask.
+Clears the draft, applied mask and display geometry. Rectify again to change the output image.
 Requires authentication.
 
 **Parameters** 
@@ -2215,7 +2217,7 @@ If sucessfully deleted the response will be the affected map in json api format
 | ------------- | -------    | 
 | PATCH          |  /api/v1/maps/{:map_id}/crop |
 
-Applies the clipping mask to a map, but does not warp it. A clipping mask should be saved before calling this. Requires authentication.
+Promotes the saved draft to the applied mask. The masked TIFF is generated temporarily on the next masked rectification. Requires authentication.
 
 **Example**
 
@@ -2235,7 +2237,7 @@ If there is no mask saved, the following error will be returned (Error Status 42
 {
 	"errors": [{
 		"title": "Mask error",
-		"detail": "Mask file not found"
+		"detail": "Save a mask before cropping."
 	}]
 }
 ```
@@ -2247,7 +2249,7 @@ If there is no mask saved, the following error will be returned (Error Status 42
 | ------------ | --------   | 
 | PATCH         |  /api/v1/maps/:map_id/mask_crop_rectify |
 
-Rolls the calls into one. Saves the mask, applies the mask to the map, and warps the map using the mask. 
+Saves and applies the mask, then rectifies with it. If there are too few control points the mask remains applied and the request returns HTTP 422.
 Requires authentication.
 
 **Parameters**
@@ -2262,7 +2264,7 @@ Requires authentication.
 
 ```
 {{{
-curl -X POST -d "format=json" -d 'output=<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>' http://mapwarper.net/api/v1/maps/2/mask_crop_rectify -b cookie
+curl -X PATCH -d "format=json" -d 'output=<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>' http://mapwarper.net/api/v1/maps/2/mask_crop_rectify -b cookie
 }}}
 ```
 
@@ -2292,7 +2294,7 @@ curl -X PATCH -d "use_mask=false&format=json" -u email@example.com:password  htt
 | Name     |      | Type    | Description                                             | Required | Notes            |
 |----------|------|---------|---------------------------------------------------------|----------|------------------|
 | map_id   |      | integer | the unique identifier for the map                       | required |                  |
-| use_mask |      | boolean | applies any saved mask to the map                       | optional | default is false |
+| use_mask |      | boolean | uses the applied mask (HTTP 422 if absent)                       | optional | default is false |
 | format   |      | string  | specifies output format                                 | optional | default is HTML  |
 |          | json |         | requests output in JSON format, rather than HTML or XML | optional |                  |
 

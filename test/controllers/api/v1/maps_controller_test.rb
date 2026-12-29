@@ -15,7 +15,6 @@ class MapsControllerTest < ActionController::TestCase
   class SingleMapTest < MapsControllerTest
     
     def cleanup_images(map)
-      FileUtils.rm_f(map.masked_src_filename)
       if File.exist?(map.temp_filename)
         File.delete(map.temp_filename)
       end
@@ -29,21 +28,6 @@ class MapsControllerTest < ActionController::TestCase
         File.delete(map.warped_png_filename+".aux.xml")
       end
       
-    end
-    
-    def cleanup_gml(map)
-      unless map.masking_file_gml == File.join(Rails.root, "/test/fixtures/data/", "test") + ".gml"
-        
-        if File.exist?(map.masking_file_gml)
-          File.delete(map.masking_file_gml)
-        end
-        if File.exist?(map.masking_file_gml+".ol")
-          File.delete(map.masking_file_gml+".ol")
-        end
-        if File.exist?(map.masking_file_gfs)
-          File.delete(map.masking_file_gfs)
-      end
-      end
     end
     
     class LoggedOut < SingleMapTest   
@@ -185,44 +169,24 @@ class MapsControllerTest < ActionController::TestCase
         cleanup_images(@map)
       end
 
-      #          post   'mask'   => 'mask'
-      #          delete 'mask'   => 'delete_mask'
-      #          patch  'crop'   => 'crop'
-      #          patch  'mask_rectify' => 'crop_and_rectify'
-    
-      test "save_mask" do
-        test_gml = @warped_map.masking_file_gml
-
-        assert !File.exist?(test_gml)
-        output = '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>'
-      
-        post 'mask', format: :json, params: { :id => @warped_map.id, :output => output }
+      test 'draft, apply and delete persist separate mask states' do
+        patch :crop, format: :json, params: { id: @map.id }
+        assert_response :unprocessable_entity
+        post :mask, format: :json, params: { id: @map.id, output: rectangular_mask }
         assert_response :ok
-        assert File.exist?(test_gml)
-      
-        #cleanup
-        cleanup_gml(@warped_map)
+        assert_equal [20, 60], @map.reload.draft_mask.fetch('coordinates').dig(0, 0, 0)
+        assert_nil @map.applied_mask
+        patch :crop, format: :json, params: { id: @map.id }
+        assert_response :ok
+        assert_equal @map.reload.draft_mask, @map.applied_mask
+        delete :delete_mask, format: :json, params: { id: @map.id }
+        assert_response :ok
+        assert_equal 'unmasked', JSON.parse(response.body).dig('data', 'attributes', 'mask_status')
+        assert_nil @map.reload.draft_mask
+        assert_nil @map.applied_mask
+        assert_nil @map.mask_geojson
       end
 
-      test "delete_mask" do
-        test_gml = @warped_map.masking_file_gml
-
-        output = '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>'
-        post 'mask', format: :json, params: { :id => @warped_map.id, :output => output }
-        assert_response :ok
-        assert File.exist?(test_gml)
-      
-        delete 'delete_mask', format: :json, params: { :id => @warped_map.id }
-        assert_response :ok
-      
-        assert !File.exist?(test_gml)
-      
-        body = JSON.parse(response.body)
-        assert_equal "unmasked", body["data"]["attributes"]["mask_status"] 
-        cleanup_images(@map)
-      end
-     
-    
       test "cropping keeps pixels inside the mask and burns the outside" do
         post :mask, format: :json, params: { id: @map.id, output: rectangular_mask }
         assert_response :ok
@@ -235,40 +199,31 @@ class MapsControllerTest < ActionController::TestCase
         assert_response :ok
         assert_equal "masked", JSON.parse(response.body).dig("data", "attributes", "mask_status")
         assert_equal :masked, @map.reload.mask_status
-        assert_equal inside, raster_pixel(@map.masked_src_filename, 50, 35)
-        assert_equal [17, 17, 17], raster_pixel(@map.masked_src_filename, 4, 4)
+        Dir.mktmpdir do |directory|
+          raster = PixelMask.new(@map.applied_mask).rasterize(@map.unwarped_filename, directory)
+          assert_equal inside, raster_pixel(raster, 50, 35)
+          assert_equal [17, 17, 17], raster_pixel(raster, 4, 4)
+        end
         assert_equal outside, raster_pixel(@map.unwarped_filename, 4, 4)
-      ensure
-        cleanup_gml(@map)
-        FileUtils.rm_f(@map.masked_src_filename)
       end
 
-      test "a failed GDAL crop is reported and leaves no masked raster" do
-        refute File.exist?(@map.masked_src_filename)
-        post :mask, format: :json, params: { id: @map.id, output: rectangular_mask.sub('feature:features', 'feature:other').sub('/feature:features', '/feature:other') }
-        assert_response :ok
-
-        patch :crop, format: :json, params: { id: @map.id }
-
-        assert_response :unprocessable_entity
-        assert_equal "Mask error", JSON.parse(response.body).fetch("errors").first.fetch("title")
-        assert_equal :unmasked, @map.reload.mask_status
-        refute File.exist?(@map.masked_src_filename)
-      ensure
-        cleanup_gml(@map)
-        FileUtils.rm_f(@map.masked_src_filename)
+      test 'bad geometry cannot replace a saved mask' do
+        @map.save_mask(rectangular_mask, apply: true)
+        original = @map.applied_mask
+        member = rectangular_mask[/<gml:featureMember>.*?<\/gml:featureMember>/m]
+        [rectangular_mask.gsub('feature:features', 'feature:other'),
+         rectangular_mask.sub(member, ''), rectangular_mask.sub(member, member * 2),
+         rectangular_mask.sub('80,10 80,45', '80,45 80,10'),
+         File.read(Rails.root.join('test/fixtures/data/test.gml.ol')), '<bad>'].each do |xml|
+          post :mask, format: :json, params: { id: @map.id, output: xml }
+          assert_response :unprocessable_entity
+          assert_equal original, @map.reload.draft_mask
+          assert_equal original, @map.applied_mask
+        end
       end
 
       def rectangular_mask
-        <<~GML
-          <wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs" xmlns:gml="http://www.opengis.net/gml" xmlns:feature="http://mapserver.gis.umn.edu/mapserver">
-            <gml:featureMember><feature:features><feature:geometry>
-              <gml:Polygon><gml:outerBoundaryIs><gml:LinearRing>
-                <gml:coordinates decimal="." cs="," ts=" ">20,15 80,15 80,55 20,55 20,15</gml:coordinates>
-              </gml:LinearRing></gml:outerBoundaryIs></gml:Polygon>
-            </feature:geometry></feature:features></gml:featureMember>
-          </wfs:FeatureCollection>
-        GML
+        File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol'))
       end
 
       def raster_pixel(filename, x, y)
@@ -285,7 +240,7 @@ class MapsControllerTest < ActionController::TestCase
       
         assert_equal :available, @map.status
         assert_equal :unmasked, @map.mask_status
-        output = '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"><gml:featureMember xmlns:gml="http://www.opengis.net/gml"><feature:features xmlns:feature="http://mapserver.gis.umn.edu/mapserver" fid="OpenLayers.Feature.Vector_207"><feature:geometry><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates decimal="." cs="," ts=" ">1490.0376070686068,5380.396178794179 3342.4880893970894,5380.214910602912 3582.659,5126.446 3555.463,4813.692 3637.051,4487.34 4276.157,3753.048 4575.313,3113.942 4546.465124740124,1412.519663201663 2417.4615530145525,1317.354124740125 1431.415054054054,1294.9324823284824 1447.7525384615387,2187.807392931393 1434.5375363825372,5034.563750519751 1490.0376070686068,5380.396178794179</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon></feature:geometry></feature:features></gml:featureMember></wfs:FeatureCollection>'
+        output = rectangular_mask
         patch 'mask_crop_rectify', format: :json, params: { :id => @map.id, :output => output }
         assert_response :ok
             
@@ -295,7 +250,6 @@ class MapsControllerTest < ActionController::TestCase
       
       ensure
         cleanup_images(@map)
-        cleanup_gml(@map)
       end
     
     end

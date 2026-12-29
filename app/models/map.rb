@@ -184,10 +184,6 @@ class Map < ActiveRecord::Base
       logger.info "deleting unwarped"
       File.delete unwarped_filename
     end
-    if File.exist?(masked_src_filename)
-      logger.info "deleting unwarped masked file"
-      File.delete masked_src_filename
-    end
   end
   
   def delete_map
@@ -309,29 +305,11 @@ class Map < ActiveRecord::Base
     public_warped_tif_url + ".png"
   end
 
-  def mask_file_format
-    "gml"
-  end
-
   def temp_filename
     # self.full_filename  + "_temp"
     File.join(warped_dir, id.to_s) + "_temp"
   end
 
-  def masking_file_gml
-    File.join(Rails.root, "/public/mapimages/",  self.id.to_s) + ".gml"
-  end
-
-  #file made when rasterizing
-  def masking_file_gfs
-    File.join(Rails.root, "/public/mapimages/",  self.id.to_s) + ".gfs"
-  end
-
-  def masked_src_filename
-    self.unwarped_filename + "_masked";
-  end
-  
-  
   #############################################
   #INSTANCE METHODS
   #############################################
@@ -523,27 +501,51 @@ class Map < ActiveRecord::Base
     gcps
   end
 
-  def mask!
-    return false unless mask_file_format == "gml" && File.file?(masking_file_gml)
+  def editor_mask
+    ensure_mask_migrated!
+    PixelMask.new(draft_mask).gml(editor_height: height) if draft_mask
+  end
 
-    geojson = convert_mask_to_geojson
-    destination = masked_src_filename
-
-    Tempfile.create(['masked-', '.tif'], File.dirname(destination)) do |raster|
-      FileUtils.copy(unwarped_filename, raster.path)
-      command = ["#{GDAL_PATH}gdal_rasterize", "-i", "-b", "1", "-b", "2", "-b", "3",
-                 "-burn", "17", "-burn", "17", "-burn", "17", masking_file_gml, "-l", "features", raster.path]
-      stdout, stderr, status = Open3.capture3(*command)
-      unless status.success?
-        logger.error "gdal_rasterize failed for map #{id} (#{status}): #{stderr} #{stdout}"
-        return false
-      end
-
-      logger.warn stderr unless stderr.blank?
-      File.rename(raster.path, destination)
+  def save_mask(output, apply: false)
+    mask = PixelMask.from_editor(output, width: width, height: height)
+    with_lock do
+      ensure_mask_migrated!
+      self.draft_mask = mask.geometry
+      apply_pixel_mask(mask) if apply
+      save!
     end
+  end
 
-    update!(mask_geojson: geojson, mask_status: :masked)
+  def mask!
+    with_lock do
+      ensure_mask_migrated!
+      raise PixelMask::Invalid, 'Save a mask before cropping.' unless draft_mask
+
+      apply_pixel_mask(PixelMask.new(draft_mask))
+      save!
+    end
+  end
+
+  def delete_mask
+    with_lock do
+      ensure_mask_migrated!
+      update!(draft_mask: nil, applied_mask: nil, mask_geojson: nil, mask_status: :unmasked)
+    end
+  end
+
+  def ensure_mask_migrated!
+    if mask_status == :masking || (mask_status == :masked && applied_mask.nil?)
+      raise PixelMask::Invalid, "Map #{id} requires historical mask import before editing or using its mask."
+    end
+  end
+
+  private def apply_pixel_mask(mask)
+    mask.verify_source!(unwarped_filename, width, height)
+    self.mask_geojson = Dir.mktmpdir('project-mask-') do |directory|
+      mask.projected_geojson(gcps.hard.to_a, directory)
+    end
+    self.applied_mask = mask.geometry
+    self.mask_status = :masked
   end
 
   class InsufficientControlPoints < StandardError; end
@@ -561,13 +563,19 @@ class Map < ActiveRecord::Base
     end
 
     gdal_points = points.flat_map(&:gdal_array)
-    use_cropped_source = use_mask == "true" && mask_status == :masked
-    source = use_cropped_source ? masked_src_filename : unwarped_filename
-    mask_options = use_cropped_source ? ["-srcnodata", "17 17 17"] : []
+    if use_mask == 'true' || use_mask == true
+      ensure_mask_migrated!
+      raise PixelMask::Invalid, 'Apply a mask before masked rectification.' unless mask_status == :masked
+
+      mask = PixelMask.new(applied_mask)
+      mask.verify_source!(unwarped_filename, width, height)
+    end
+    mask_options = mask ? ["-srcnodata", "17 17 17"] : []
     memory_options = APP_CONFIG["gdal_memory_limit"].present? ? ["-wm", APP_CONFIG["gdal_memory_limit"]] : []
     destination = warped_filename
 
     Dir.mktmpdir('rectify-', File.dirname(destination)) do |directory|
+      source = mask ? mask.rasterize(unwarped_filename, directory) : unwarped_filename
       vrt = File.join(directory, 'source.vrt')
       raster = File.join(directory, 'rectified.tif')
       return false unless run_rectification_step("#{GDAL_PATH}gdal_translate", "-a_srs", "EPSG:4326",
@@ -585,10 +593,13 @@ class Map < ActiveRecord::Base
       end
 
       assign_raster_bounds(raster)
-      self.mask_geojson = convert_mask_to_geojson if use_cropped_source && mask_geojson.blank?
+      self.mask_geojson = mask.projected_geojson(points, directory) if mask
       self.status = :warped unless published?
       self.rectified_at = Time.current
       transaction do
+        if mask && Map.lock.where(id: id).pick(:applied_mask) != mask.geometry
+          raise PixelMask::Invalid, 'The applied mask changed during rectification. Please rectify again.'
+        end
         save!
         File.rename(raster, destination)
       end
@@ -664,72 +675,6 @@ class Map < ActiveRecord::Base
     raise RasterBoundsError, "Invalid stored bounds: #{error.message}"
   end
 
-  def delete_mask
-    logger.info "delete mask"
-    if File.exist?(self.masking_file_gml)
-      File.delete(self.masking_file_gml)
-    end
-    if File.exist?(self.masking_file_gml+".ol")
-      File.delete(self.masking_file_gml+".ol")
-    end
-    if File.exist?(self.masking_file_gfs)
-      File.delete(self.masking_file_gfs)
-    end
-    
-    self.mask_status = :unmasked
-    save!
-    I18n.t('maps.model.delete_mask_success')
-  end
-  
-  
-  def save_mask(vector_features)
-    if self.mask_file_format == "gml"
-      msg = save_mask_gml(vector_features)
-    else
-      msg = I18n.t('maps.model.unknown_mask_format')
-    end
-    msg
-  end
-  
-  
-  #parses geometry from openlayers, and saves it to file.
-  #GML format
-  def save_mask_gml(features)
-    require 'rexml/document'
-    if File.exist?(self.masking_file_gml)
-      File.delete(self.masking_file_gml)
-    end
-    if File.exist?(self.masking_file_gml+".ol")
-      File.delete(self.masking_file_gml+".ol")
-    end
-    if File.exist?(self.masking_file_gfs)
-      File.delete(self.masking_file_gfs)
-    end
-    origfile = File.new(self.masking_file_gml+".ol", "w+")
-    origfile.puts(features)
-    origfile.close
-    
-    doc = REXML::Document.new features
-    REXML::XPath.each( doc, "//gml:coordinates") { | element|
-      # blimey element.text.split(' ').map {|i| i.split(',')}.map{ |i| i[0] => i[1]}.inject({}){|i,j| i.merge(j)}
-      coords_array = element.text.split(' ')
-      new_coords_array = Array.new
-      coords_array.each do |coordpair|
-        coord = coordpair.split(',')
-        coord[1] = self.height - coord[1].to_f
-        newcoord = coord.join(',')
-        new_coords_array << newcoord
-      end
-      element.text = new_coords_array.join(' ')
-      
-    } #element
-    gmlfile = File.new(self.masking_file_gml, "w+")
-    doc.write(gmlfile)
-    gmlfile.close
-    message = I18n.t('maps.model.gml_mask_saved')
-  end
-  
-  
   def self.to_csv
     CSV.generate(:col_sep => ";") do |csv|
       csv <<  ["id", "title", "description", "authors", "bbox", "bbox_centroid", "call_number", "created_at", "updated_at", 
@@ -849,34 +794,4 @@ class Map < ActiveRecord::Base
     # Rails.cache.delete_matched ".*/maps/wms/#{self.id}.png\?status=warped.*"
     # Rails.cache.delete_matched "*/maps/tile/#{self.id}/*"
   end
-
-  #takes in the clipping mask file, transforms it to geo and converts to geojson, returning the geojson
-  def convert_mask_to_geojson
-    if self.gcps.hard.size < 3
-      return nil;
-    else
-      gcp_array = self.gcps.hard
-
-      gdal_gcp_array = []
-      gcp_array.each do |gcp|
-        gdal_gcp_array << gcp.gdal_array
-      end
-      gdal_gcp_array.flatten!
-
-      command = ["ogr2ogr", "-f", "geojson", "-s_srs", "epsg:4326", "-t_srs", "epsg:3857", gdal_gcp_array, "/dev/stdout",  self.masking_file_gml].flatten
-      logger.info command
-      o_out, o_err = Open3.capture3( *command )
-
-      if !o_err.blank? 
-        logger.error "Error ogr2ogr script" + o_err
-        logger.error "output = "+o_out
-        return nil;
-      end
-
-
-      return o_out
-    end
-  end
-  
-  
 end
