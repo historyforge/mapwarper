@@ -8,7 +8,7 @@ Review through `53974a8` on local `master`, December 28, 2026. The evidence come
 
 | Finding | Evidence and next check |
 |---|---|
-| Recurring independent backups | The database dump shares storage with imagery. Verify unattended runs and implement and restore-test off-site source TIFF and database backups. A manual snapshot alone gives no recurring coverage. |
+| Recurring independent backups | The database dump shares storage with imagery. Both scheduled runs through December 28 succeeded. Implement and restore-test off-site source TIFF and database backups, including the original PNG and TIFF for orphaned upload 2537. A manual snapshot alone gives no recurring coverage. |
 
 ## Log reconciliation
 
@@ -231,6 +231,8 @@ Related feature work in `dc0a805` adds independent signup, groups and comments s
 | Puma held an unlinked log of about 4 GB | Archived it, configured daily rotation with 14 retained logs and verified reopening by the master and four workers. A successful WMS request reached the new log. Root utilization fell from 86% to 79%. |
 | Nightly dumps contained the legacy HistoryForge database | Changed the job to back up MapWarper with nine successful daily backups retained. Verified the first archive by checksum and isolated restore, including 1,777 maps, 167 mosaics and 17,465 control points. |
 
+On December 28, cron logs and archive readback confirmed both December 27 and 28 midnight runs. The December 28 dump restored locally in a disposable PostgreSQL 17.12 / PostGIS 3.7.1 instance. All seven counts matched production, including 1,697 memberships, 365 users, 177,269 audits and 1,647 populated map geometries. Nine-date pruning has not yet been exercised.
+
 ## Replacement-server repair order
 
 Use a verified restore with writes paused. Review each task's audit before approving changes. Repeat after the final restore.
@@ -243,6 +245,8 @@ Use a verified restore with writes paused. Review each task's audit before appro
 6. Exercise real Forge overlays and compare rendered pixels and request errors after cutover.
 
 **Source files awaiting disposition.** Review **Map of the City of Auburn, New York, 1916** (743, replacement 744), **Crandall Maps 1899 Sheet 1** (1192, indexed copy 1270), **Schenectady Great Lots** (1870, apparent replacement 1871) and **1952 Duanesburg/Princetown NY** (2489, incomplete record). No direct dependency was found in the nine public Forge lists checked. Preserve the records pending review.
+
+**Extra source TIFF.** Preserve `1940_city_top.png.tif`, its sidecar and the original PNG and thumbnail under `uploads/2537/`. Both decoded bands matched the PNG by SHA-256. The active **Schdy County 1940 EDs City Top** (2538) uses a different crop of the same image. Its 15 control points depend on that crop.
 
 ## Verification record
 
