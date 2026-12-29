@@ -113,6 +113,8 @@ For a public installation, the local proxy configuration and host settings
 must be replaced with the real domain, HTTP-to-HTTPS redirects and public
 certificate issuance. Do not expose the local stack to the Internet.
 
+See the [HFMaps private rehearsal runbook](deploy/hfmaps-next/README.md) for provisioning the separate droplet, mounting TIFF storage and testing the deployment over SSH.
+
 ## Historical installation dependencies
 
 Check out the Vagrant section lower down in the readme if you want to get started quickly. Also view the lib/vagrant/provision.sh file to see what needs to get installed.

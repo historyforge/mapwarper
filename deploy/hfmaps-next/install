@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mountpoint -q /mnt/historyforge_maps_next
+test -f /srv/mapwarper/.env
+base=/mnt/historyforge_maps_next/mapimages
+install -d -m 0755 -o 10001 -g 10001 "$base" "$base/src" "$base/dst" "$base/dst/png"
+install -d -m 0755 /etc/mapwarper
+install -m 0644 compose.yml Caddyfile /etc/mapwarper/
+install -m 0755 mapwarper-compose /usr/local/sbin/
+install -m 0644 mapwarper.service /etc/systemd/system/
+systemctl daemon-reload
+systemd-analyze verify /etc/systemd/system/mapwarper.service
+/usr/local/sbin/mapwarper-compose config --quiet

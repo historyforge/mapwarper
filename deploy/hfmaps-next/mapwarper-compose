@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd /srv/mapwarper
+exec /usr/bin/docker compose -p mapwarper -f docker-compose.yml -f /etc/mapwarper/compose.yml "$@"

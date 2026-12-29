@@ -1,0 +1,5 @@
+http://localhost, http://127.0.0.1, https://localhost {
+	@meta header_regexp User-Agent (?i)\bmeta-(externalagent|webindexer)\b
+	respond @meta 403
+	reverse_proxy web:3000
+}
