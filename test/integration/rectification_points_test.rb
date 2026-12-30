@@ -91,6 +91,32 @@ class RectificationPointsTest < ActionDispatch::IntegrationTest
     refute File.exist?(@map.unwarped_filename + '_masked')
   end
 
+  # The bottom row's offsets sum to zero and have zero first moment, so
+  # the affine fit is unchanged. A spline passes through the shifted corner.
+  { 'p1' => 20, 'tps' => 26 }.each do |method, west|
+    test "#{method} projects the display mask with the selected raster transform" do
+      [10, 35, 60].each do |y|
+        { 20 => 6, 50 => -12, 80 => 6 }.each do |x, shift|
+          point = add_point([x, y])
+          point.update!(lon: point.lon + shift / 1000.0) if y == 60
+        end
+      end
+      @map.save_mask(File.read(Rails.root.join('test/fixtures/data/rectangle.gml.ol')), apply: true)
+      patch "/api/v1/maps/#{@map.id}/rectify.json",
+            params: { use_mask: true, transform_options: method }, as: :json
+      assert_response :ok
+
+      # The first vertex is (20, 60) in top-left source pixels.
+      feature = JSON.parse(@map.reload.mask_geojson).fetch('features').sole
+      easting = feature.fetch('geometry').fetch('coordinates').sole.first.first
+      assert_in_delta 6_378_137 * (-76.5 + west / 1000.0) * Math::PI / 180, easting, 0.01
+      # Sample across the edge one row above the corner. The TIFF's JPEG
+      # compression also affects alpha, so require a 5% to 95% transition.
+      assert_operator alpha_at(west - 2, 59), :<=, 255 * 0.05
+      assert_operator alpha_at(west + 2, 59), :>=, 255 * 0.95
+    end
+  end
+
   test 'an unmigrated mask cannot silently produce an unmasked warp' do
     POINTS.first(3).each { |xy| add_point(xy) }
     @map.update_columns(mask_status: 2)

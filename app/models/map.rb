@@ -524,7 +524,8 @@ class Map < ActiveRecord::Base
   private def apply_pixel_mask(mask)
     mask.verify_source!(unwarped_filename, width, height)
     self.mask_geojson = Dir.mktmpdir('project-mask-') do |directory|
-      mask.projected_geojson(gcps.hard.to_a, directory)
+      # The preview precedes rectification, so no transform has been selected yet.
+      mask.projected_geojson(gcps.hard.to_a, directory, transform: [])
     end
     self.applied_mask = mask.geometry
     self.mask_status = :masked
@@ -545,6 +546,7 @@ class Map < ActiveRecord::Base
     end
 
     gdal_points = points.flat_map(&:gdal_array)
+    transform = transform_option.split
     if use_mask == 'true' || use_mask == true
       ensure_mask_migrated!
       raise PixelMask::Invalid, 'Apply a mask before masked rectification.' unless mask_status == :masked
@@ -563,7 +565,7 @@ class Map < ActiveRecord::Base
       return false unless run_rectification_step("#{GDAL_PATH}gdal_translate", "-a_srs", "EPSG:4326",
                                                  "-of", "VRT", source, vrt, *gdal_points)
       return false unless run_rectification_step("#{GDAL_PATH}gdalwarp", *memory_options,
-                                                 *transform_option.split, *resample_option.split,
+                                                 *transform, *resample_option.split,
                                                  "-dstalpha", *mask_options, "-dstnodata", "none",
                                                  "-s_srs", "EPSG:4326", vrt, raster,
                                                  "-co", "TILED=YES", "-co", "COMPRESS=JPEG")
@@ -575,7 +577,7 @@ class Map < ActiveRecord::Base
       end
 
       assign_raster_bounds(raster)
-      self.mask_geojson = mask.projected_geojson(points, directory) if mask
+      self.mask_geojson = mask.projected_geojson(points, directory, transform: transform) if mask
       self.status = :warped unless published?
       self.rectified_at = Time.current
       transaction do

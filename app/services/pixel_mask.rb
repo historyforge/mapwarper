@@ -122,11 +122,11 @@ class PixelMask
     raster
   end
 
-  def projected_geojson(points, directory)
+  def projected_geojson(points, directory, transform:)
     return nil if points.size < 3
 
     output = run('ogr2ogr', '-f', 'GeoJSON', '-s_srs', 'EPSG:4326', '-t_srs', 'EPSG:3857',
-                 *points.flat_map(&:gdal_array), '/vsistdout/', write_gml(directory))
+                 *transform, *points.flat_map(&:gdal_array), '/vsistdout/', write_gml(directory))
     features = JSON.parse(output).fetch('features')
     unless features.size == geometry.fetch('coordinates').size && features.all? { |f| f['geometry'].present? }
       raise ProcessingError, 'Incomplete projected mask from ogr2ogr.'
