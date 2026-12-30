@@ -660,7 +660,7 @@ class MapsController < ApplicationController
       stat = 'fail'
       msg = t('.masked_warp_failed')
     else
-      @map.save_mask(params[:output], apply: true)
+      @map.save_mask(params[:output], apply: true, transform: selected_transform)
       params[:use_mask] = 'true'
       rectify_main
       stat = @fail ? 'fail' : 'ok'

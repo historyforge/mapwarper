@@ -488,12 +488,12 @@ class Map < ActiveRecord::Base
     PixelMask.new(draft_mask).gml(editor_height: height) if draft_mask
   end
 
-  def save_mask(output, apply: false)
+  def save_mask(output, apply: false, transform: '')
     mask = PixelMask.from_editor(output, width: width, height: height)
     with_lock do
       ensure_mask_migrated!
       self.draft_mask = mask.geometry
-      apply_pixel_mask(mask) if apply
+      apply_pixel_mask(mask, transform: transform) if apply
       save!
     end
   end
@@ -521,11 +521,14 @@ class Map < ActiveRecord::Base
     end
   end
 
-  private def apply_pixel_mask(mask)
+  private def apply_pixel_mask(mask, transform: '')
     mask.verify_source!(unwarped_filename, width, height)
+    points = gcps.hard.to_a
+    # A combined request still saves the crop when the selected fit needs
+    # more points. In that case only the standalone preview is available.
+    options = points.size >= MINIMUM_CONTROL_POINTS.fetch(transform) ? transform.split : []
     self.mask_geojson = Dir.mktmpdir('project-mask-') do |directory|
-      # The preview precedes rectification, so no transform has been selected yet.
-      mask.projected_geojson(gcps.hard.to_a, directory, transform: [])
+      mask.projected_geojson(points, directory, transform: options)
     end
     self.applied_mask = mask.geometry
     self.mask_status = :masked
@@ -559,6 +562,7 @@ class Map < ActiveRecord::Base
     destination = warped_filename
 
     Dir.mktmpdir('rectify-', File.dirname(destination)) do |directory|
+      outline = mask.projected_geojson(points, directory, transform: transform) if mask
       source = mask ? mask.rasterize(unwarped_filename, directory) : unwarped_filename
       vrt = File.join(directory, 'source.vrt')
       raster = File.join(directory, 'rectified.tif')
@@ -577,7 +581,7 @@ class Map < ActiveRecord::Base
       end
 
       assign_raster_bounds(raster)
-      self.mask_geojson = mask.projected_geojson(points, directory, transform: transform) if mask
+      self.mask_geojson = outline if mask
       self.status = :warped unless published?
       self.rectified_at = Time.current
       transaction do

@@ -4,8 +4,12 @@ module RectificationOptions
 
   private
 
+  def selected_transform
+    TRANSFORMS.fetch(params[:transform_options], '')
+  end
+
   def warp_map
     @map.warp!(RESAMPLING.fetch(params[:resample_options], '-rn'),
-               TRANSFORMS.fetch(params[:transform_options], ''), params[:use_mask])
+               selected_transform, params[:use_mask])
   end
 end

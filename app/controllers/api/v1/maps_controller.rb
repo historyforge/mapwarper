@@ -97,7 +97,7 @@ class Api::V1::MapsController < Api::V1::ApiController
   end
 
   def mask_crop_rectify
-    @map.save_mask(params[:output], apply: true)
+    @map.save_mask(params[:output], apply: true, transform: selected_transform)
     params[:use_mask] = 'true'
     rectify
   end

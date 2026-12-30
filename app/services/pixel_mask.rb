@@ -128,13 +128,30 @@ class PixelMask
     output = run('ogr2ogr', '-f', 'GeoJSON', '-s_srs', 'EPSG:4326', '-t_srs', 'EPSG:3857',
                  *transform, *points.flat_map(&:gdal_array), '/vsistdout/', write_gml(directory))
     features = JSON.parse(output).fetch('features')
-    unless features.size == geometry.fetch('coordinates').size && features.all? { |f| f['geometry'].present? }
+    polygons = features.map { |feature| feature['geometry'] }
+    complete = polygons.all? { |p| p && p['type'] == 'Polygon' && p['coordinates'].present? }
+    unless complete && polygons.size == geometry.fetch('coordinates').size
       raise ProcessingError, 'Incomplete projected mask from ogr2ogr.'
     end
+    validate_projection!(polygons)
     output
   end
 
   private
+
+  # A fit can fold a valid source ring or make separate polygons overlap.
+  # Check the entire mask in the Web Mercator coordinates the viewer receives.
+  def validate_projection!(polygons)
+    shape = { type: 'MultiPolygon', coordinates: polygons.map { |p| p.fetch('coordinates') } }
+    reason = Map.with_connection do |db|
+      db.select_value(<<~SQL)
+        SELECT reason
+        FROM ST_IsValidDetail(ST_SetSRID(ST_GeomFromGeoJSON(#{db.quote(shape.to_json)}), 3857))
+        WHERE NOT valid
+      SQL
+    end
+    raise Invalid, "Invalid projected mask (#{reason}). Check the crop and control points." if reason
+  end
 
   def write_gml(directory)
     path = File.join(directory, 'mask.gml')
