@@ -159,8 +159,8 @@ en:
     confirmations:
       confirmed: Your account was successfully confirmed.
       new:
-        header: Resend confirmation instructions
-        resend_button: Resend confirmation instructions
+        header: Confirm your email
+        resend_button: Resend confirmation email
       send_instructions: You will receive an email with instructions about how to confirm your account in a few minutes.
       send_paranoid_instructions: If your email address exists in our database, you will receive an email with instructions about how to confirm your account in a few minutes.
     errors:
@@ -216,7 +216,7 @@ en:
         submit_button: Change my password
       new:
         header: Forgot your password?
-        send_instructions_button: Send me reset password instructions
+        send_instructions_button: Email me a reset link
       no_token: You can't access this page without coming from a password reset email. If you do come from a password reset email, please make sure you used the full URL provided.
       send_instructions: You will receive an email with instructions on how to reset your password in a few minutes.
       send_paranoid_instructions: If your email address exists in our database, you will receive a password recovery link at your email address in a few minutes.
@@ -227,23 +227,22 @@ en:
       edit:
         cancel_account_button: Cancel my account
         cancel_account_header: Cancel my account
-        cancel_account_instructions: Unhappy? This will delete all the maps you uploaded and mosaics you created.
+        cancel_account_instructions: Cancelling your account will delete all the maps you uploaded and mosaics you created.
         cancel_confirm: Are you sure?
         current_password_label: "(we need your current password to confirm your changes)"
         description_label: Short profile description (optional)
-        edit_header: Edit User
+        edit_header: Account settings
         header: User Settings
         name_label: Name
-        no_settings_notice: You are logged in with your %{provider} account, and not a email and password, so there are no settings for you to edit.
+        no_settings_notice: You log in through %{provider}. Your account settings are managed there.
         password_label: "(leave blank if you don't want to change it)"
         waiting_confirmation: Currently waiting confirmation for
       new:
         caveat_emptor: "Caveat Emptor: This is a free service with no guarantees of uptime or service. However it's been running since 2009, and there are no plans to stop it anytime soon! The server will have downtime and your maps might get deleted with no notice. It's being run by one individual in their free time. Organisations shouldn't use this. Consider hosting your own instance if you want guarantees." 
-        email_label: Email - you'll log in with this
+        email_label: Email
         header: Sign up
         name_label: Name
         sign_up_button: Sign up
-        sign_up_help: You can sign up with an email and password, or sign up using another service, using the links below.
       signed_up: Welcome! You have signed up successfully.
       signed_up_but_inactive: You have signed up successfully. However, we could not sign you in because your account is not yet activated.
       signed_up_but_locked: You have signed up successfully. However, we could not sign you in because your account is locked.
@@ -262,11 +261,11 @@ en:
     shared:
       links:
         facebook: Facebook
-        forgot_password: Forgot Your password?
+        forgot_password: Forgot your password?
         github: GitHub
         google: Google
         login: Log in
-        new_confirmation_instructions: Didn't receive confirmation instructions?
+        new_confirmation_instructions: Resend confirmation email
         new_unlock_instructions: Didn't receive unlock instructions?
         openstreetmap: OpenStreetMap
         sign_up: Sign up

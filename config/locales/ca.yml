@@ -240,7 +240,6 @@ ca:
         header: Registra't
         name_label: Nom
         sign_up_button: Registra't
-        sign_up_help: Pots registrar-te amb un correu electrònic i contrasenya, o bé mitjançant un altre servei, utilitzant els enllaços a continuació.
       signed_up: Benvingut! T'has registrat correctament.
       signed_up_but_inactive: T'has registrat correctament. No obstant no hem pogut iniciar la teva sessió per que el teu compte encara no està activat.
       signed_up_but_locked: T'has registrat correctament. No obstant no hem pogut inciar la teva sessió per que el teu compte està bloquejat.

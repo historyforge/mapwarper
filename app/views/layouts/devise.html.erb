@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= yield :title %> · <%= t('common.site_title') %></title>
+    <%= favicon_link_tag 'favicon.ico' %>
+    <%= stylesheet_link_tag 'authentication' %>
+    <%= javascript_include_tag 'authentication' %>
+    <%= csrf_meta_tags %>
+  </head>
+  <body>
+    <main>
+      <div class="card">
+        <header>
+          <%= link_to root_path do %>
+            <svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+              <circle cx="24" cy="24" r="18" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M24 0v9m0 30v9M0 24h9m30 0h9" stroke="currentColor" stroke-width="2"/>
+              <path d="M31 10 19 21l10 6z" fill="#b54932"/>
+              <path d="M17 38 19 21l10 6z" fill="currentColor"/>
+            </svg>
+            <%= t('common.site_title') %>
+          <% end %>
+        </header>
+        <section>
+          <h1><%= yield :title %></h1>
+          <%= render 'shared/disabled_site' %>
+          <div role="status"><%= flash_messages %></div>
+          <%= yield %>
+        </section>
+      </div>
+      <footer>
+        <% if user_signed_in? %>
+          <%= link_to current_user.login, user_path(current_user) %>
+          <%= link_to t('shared.header.log_out'), destroy_user_session_path, method: :delete %>
+        <% end %>
+        <%= link_to t('shared.footer.home'), root_path %>
+        <%= link_to t('shared.footer.help'), help_path %>
+        <%= link_to t('shared.footer.privacy'), privacy_path %>
+      </footer>
+      <nav>
+        <% I18n.available_locales.each do |locale| %>
+          <%= link_to_unless locale == I18n.locale, t("locales.#{locale}", locale: locale),
+                             auth_locale_path(locale), lang: locale %>
+        <% end %>
+      </nav>
+    </main>
+    <%= render 'shared/analytics' %>
+  </body>
+</html>
