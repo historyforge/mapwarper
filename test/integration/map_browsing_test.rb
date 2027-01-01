@@ -3,6 +3,26 @@ require 'test_helper'
 class MapBrowsingTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
+  test 'tag RSS includes a parseable publication time for a tagged map' do
+    map = create(:basic_map, public: true, tag_list: 'atlas')
+    get tag_maps_path(format: :rss, id: 'atlas')
+    assert_response :success
+    item = Nokogiri::XML(response.body).at_xpath('/rss/channel/item')
+    assert_equal map_url(map), item.at_xpath('link').text
+    assert_equal map.created_at.to_i, Time.rfc2822(item.at_xpath('pubDate').text).to_i
+  end
+
+  test 'authenticated map activity RSS includes the creation audit time' do
+    sign_in create(:admin)
+    map = create(:basic_map)
+    audit = map.audits.find_by!(action: 'create')
+    get map_activity_path(map, format: :rss)
+    assert_response :success
+    item = Nokogiri::XML(response.body).at_xpath('/rss/channel/item')
+    assert_equal activity_details_url(audit), item.at_xpath('link').text
+    assert_equal audit.created_at.to_i, Time.rfc2822(item.at_xpath('pubDate').text).to_i
+  end
+
   test 'a localized page restores the calling thread locale' do
     I18n.with_locale(:ja) do
       get about_path(locale: :nl)

@@ -1,31 +1,20 @@
-xml.channel do
-  xml.title @title
-  xml.description t('.feed_description')
-  xml.link formatted_activity_url
-  for audit in @audits
-
-    if audit.auditable_type.downcase == "map" 
-      typename = "Map"
-    elsif audit.auditable_type.downcase == "gcp" 
-      typename = "Control Point" 
-    end 
-
-    xml.item do
-      if audit.user && audit.user.login
-        changed_by = "  by " + audit.user.login.capitalize 
-      else
-        changed_by = " by -- "
+xml.instruct! :xml, version: '1.0'
+xml.rss version: '2.0' do
+  xml.channel do
+    xml.title @title
+    xml.description t('.feed_description')
+    xml.link url_for(format: :html, only_path: false)
+    @audits.each do |audit|
+      typename = { 'Map' => 'Map', 'Gcp' => 'Control Point' }.fetch(audit.auditable_type)
+      actor = audit.user ? audit.user.login.capitalize : '--'
+      link = activity_details_url(id: audit)
+      xml.item do
+        xml.title "#{typename} #{audit.auditable_id} #{t('.changed')} by #{actor}"
+        xml.description "#{t('.action')}: #{audit.action.gsub(/\W/, '')}\n#{summary(audit)}\n #{t('audits.show.version')}: #{audit.version}"
+        xml.pubDate audit.created_at.rfc2822
+        xml.link link
+        xml.guid link
       end
-
-      xml.title typename + ' ' + audit.auditable_id.to_s + " " + t('.changed') + " "+ changed_by
-      
-      xml.description t('.action') + ": "+ audit.action.gsub(/\W/, "")  + "\n" + summary(audit) +  "\n #{t('audits.show.version')}: "+ audit.version.to_s 
-        
-      xml.pubDate audit.created_at.to_s(:rfc822)
-      xml.link activity_details_url(:id => audit)
-
-      xml.guid
     end
-
   end
 end

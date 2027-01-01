@@ -9,9 +9,9 @@ xml.channel do
     xml.item do
         xml.title map.title
         xml.description map.description
-        xml.pubDate map.created_at.to_s(:rfc822)
+        xml.pubDate map.created_at.rfc2822
         xml.link map_url(map)
-        xml.guid
+        xml.guid map_url(map)
       end
 
     end
