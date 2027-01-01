@@ -43,6 +43,26 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     FileUtils.rm_f(@created_files)
   end
 
+  test 'WMS rejects missing operations and literal export placeholders before rendering' do
+    invalid = [
+      { locale: 'ca?request=GetMap', srs: '{proj}', BBOX: '{bbox}', width: '{width}', height: '{height}' },
+      GET_MAP.except('REQUEST'),
+      GET_MAP.merge('REQUEST' => ' '),
+      GET_MAP.merge('BBOX' => '{bbox}'),
+      GET_MAP.merge('SRS' => '{proj}'),
+      GET_MAP.merge('WIDTH' => '{width}'),
+      GET_MAP.merge('HEIGHT' => '{height}')
+    ]
+    without_renderer do
+      [wms_map_path(@map), wms_layer_path(@layer), "/layers/#{@layer.id}/wms2"].each do |url|
+        invalid.each do |query|
+          get url, params: query
+          assert_response :bad_request, "#{url} #{query.inspect}"
+        end
+      end
+    end
+  end
+
   test 'map WMS, unwarped preview, and XYZ return the requested raster' do
     get "/maps/wms/#{@map.id}", params: GET_MAP
     assert_png_pixel(WEST, 64)

@@ -14,6 +14,16 @@ class MapScriptRenderer
       key = name.upcase
       normalized[key] = value if OWS_PARAMETERS.include?(key) && value.is_a?(String)
     end
+    if normalized['REQUEST'].blank?
+      raise ActionController::BadRequest, 'Missing WMS REQUEST'
+    end
+
+    # JOSM substitutes these fields before requesting a map.
+    %w[SRS CRS BBOX WIDTH HEIGHT].each do |key|
+      if normalized[key]&.match?(/\A\{\w+\}\z/)
+        raise ActionController::BadRequest, "Unexpanded WMS #{key}"
+      end
+    end
     normalized
   end
 
