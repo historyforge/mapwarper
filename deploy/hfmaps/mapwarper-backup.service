@@ -1,0 +1,11 @@
+[Unit]
+Description=Dump and verify the MapWarper database
+Requisite=mapwarper.service
+After=mapwarper.service
+RequiresMountsFor=/mnt/historyforge_maps_next
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-mapwarper
+UMask=0077
+TimeoutStartSec=30min

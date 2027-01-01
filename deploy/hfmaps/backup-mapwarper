@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export TZ=America/New_York LC_ALL=C
+
+volume=/mnt/historyforge_maps_next
+mountpoint -q "$volume" || { echo "Missing mount: $volume" >&2; exit 1; }
+cd "$volume"
+install -d -m 0700 -o root -g root backups/mapwarper
+cd backups/mapwarper
+exec 9>.lock
+flock -n 9 || { echo "Backup already running" >&2; exit 1; }
+
+today=$(date +%F)
+# A persistent timer can catch up on a day already backed up manually.
+if [[ -d $today && ! -L $today ]]; then
+    (cd "$today" && sha256sum --strict -c SHA256SUMS)
+    echo "Verified existing backup for $today"
+    exit 0
+fi
+
+tmp=$(mktemp -d .pending.XXXXXXXX)
+trap 'rm -f "$tmp/database.dump" "$tmp/toc" "$tmp/SHA256SUMS"; rmdir "$tmp"' EXIT
+db=(/usr/local/sbin/mapwarper-compose exec -T db)
+"${db[@]}" pg_dump -U postgres -Fc -d mapwarper > "$tmp/database.dump"
+"${db[@]}" pg_restore --list < "$tmp/database.dump" > "$tmp/toc"
+grep -Eq '^;[[:space:]]+dbname: mapwarper$' "$tmp/toc"
+for table in maps layers gcps layers_maps users audits; do
+    grep -Fq " TABLE DATA public $table " "$tmp/toc" || {
+        echo "Missing table data: $table" >&2
+        exit 1
+    }
+done
+"${db[@]}" pg_restore -f /dev/null < "$tmp/database.dump"
+rm "$tmp/toc"
+(cd "$tmp" && sha256sum database.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
+mv -T "$tmp" "$today"
+trap - EXIT
+echo "Published $PWD/$today/database.dump"
+
+# Only count complete daily directories. Refuse to prune on clock rollback.
+shopt -s nullglob
+days=(20[0-9][0-9]-[01][0-9]-[0-3][0-9])
+[[ ${days[-1]} == "$today" ]] || { echo 'Unexpected future backup date' >&2; exit 1; }
+for day in "${days[@]}"; do
+    [[ -d $day && ! -L $day && -s $day/database.dump && -s $day/SHA256SUMS ]] || {
+        echo "Invalid backup directory: $day" >&2
+        exit 1
+    }
+done
+for ((i=0; i<${#days[@]}-30; i++)); do
+    day=${days[i]}
+    rm -- "$day/database.dump" "$day/SHA256SUMS"
+    rmdir -- "$day"
+    echo "Expired $day"
+done

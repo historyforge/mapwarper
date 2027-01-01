@@ -1,0 +1,16 @@
+(app) {
+	@metaIndexers {
+		header_regexp User-Agent `(?i)(?:^|[^a-z0-9_-])meta-(?:webindexer|externalagent)(?:$|[^a-z0-9_-])`
+		not path /robots.txt /.well-known/acme-challenge/*
+	}
+	respond @metaIndexers 403
+	reverse_proxy web:3000
+}
+
+http://localhost, http://127.0.0.1, https://localhost {
+	import app
+}
+
+maps.historyforge.net {
+	import app
+}

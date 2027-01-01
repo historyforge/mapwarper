@@ -1,0 +1,43 @@
+# Apply after docker-compose.yml. Keep the base file's loopback-only proxy ports.
+x-service: &service
+  restart: on-failure
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-maps: &maps
+  type: bind
+  source: /mnt/historyforge_maps_next/mapimages
+  target: /app/public/mapimages
+  bind:
+    create_host_path: false
+
+services:
+  db:
+    <<: *service
+  renderer:
+    <<: *service
+    volumes:
+      - <<: *maps
+        read_only: true
+  web:
+    <<: *service
+    environment:
+      BASE_URL: maps.historyforge.net
+    volumes:
+      - *maps
+      - type: bind
+        source: /etc/mapwarper/application.yml
+        target: /app/config/application.yml
+        read_only: true
+        bind:
+          create_host_path: false
+  proxy:
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    <<: *service
+    volumes:
+      - /etc/mapwarper/Caddyfile:/etc/caddy/Caddyfile:ro

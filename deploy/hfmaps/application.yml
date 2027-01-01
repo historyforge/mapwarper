@@ -1,0 +1,11 @@
+production:
+  site_name: MapWarper
+  full_site_name: MapWarper
+  email: mapwarper@localhost
+  reply_to: mapwarper@localhost
+  public_signup_enabled: false
+  groups_enabled: true
+  comments_enabled: false
+  disabled_site: false
+  geoparse_enable: false
+  import_maps_sftp_path: /app/storage/imports

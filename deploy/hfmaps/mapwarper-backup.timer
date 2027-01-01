@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly MapWarper database backup at midnight Eastern
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

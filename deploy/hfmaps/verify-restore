@@ -1,0 +1,22 @@
+#!/bin/bash
+# Run on the Docker host with a dated backup directory as the argument.
+set -euo pipefail
+cd "${1:?Supply the dated backup directory}"
+sha256sum --strict -c SHA256SUMS
+image=$(docker inspect --format '{{.Image}}' "$(/usr/local/sbin/mapwarper-compose ps -q db)")
+docker run --rm -i --network none --user postgres --entrypoint bash \
+    --tmpfs /tmp:rw,nosuid,nodev,size=1g,mode=1777 "$image" -ec '
+    export PGDATA=/tmp/restore PGHOST=/tmp PGUSER=postgres
+    initdb -D "$PGDATA" --auth-local=trust --auth-host=reject >/dev/null
+    pg_ctl -o "-k /tmp -c listen_addresses= -c unix_socket_directories=/tmp" -l /tmp/server.log -w start
+    createuser mapwarper
+    createdb mapwarper
+    pg_restore --exit-on-error --dbname=mapwarper
+    psql -X -v ON_ERROR_STOP=1 -d mapwarper -c "
+        SELECT (SELECT count(*) FROM maps) maps, (SELECT count(*) FROM layers) mosaics,
+               (SELECT count(*) FROM users) users, (SELECT count(*) FROM audits) audits,
+               (SELECT count(*) FROM gcps) gcps, (SELECT count(*) FROM layers_maps) memberships,
+               (SELECT count(*) FROM maps WHERE status=4 AND ST_IsValid(bbox_geom)) valid_bounds;
+        SELECT id, ST_AsText(ST_Centroid(bbox_geom)) FROM maps WHERE id IN (14,593,2677);"
+    pg_ctl -m fast -w stop
+' < database.dump
