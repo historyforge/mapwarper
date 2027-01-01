@@ -41,3 +41,45 @@ Install compose.yml and Caddyfile into /etc/mapwarper with root ownership and mo
 Keep public TCP ports 80 and 443 reachable and preserve the Caddy data and config volumes. Caddy manages public certificates in /data and redirects HTTP automatically. The original manual key and certificate are no longer mounted. Never remove the named volumes during an upgrade.
 
 On January 1, 2027, staging issuance used separate ephemeral storage. An HTTP-01 challenge then obtained the production certificate into the persistent data volume while the previous HTTPS listener remained online. The replacement proxy served the same certificate fingerprint. Verify public redirects with a WMS query, HTTPS trust and expiry, /up, real WMS and XYZ pixels, and the crawler exceptions after changes.
+
+## Icinga monitoring
+
+The Director host and agent CN are `maps.historyforge.net`. The parent zone
+and endpoint are both `icinga2.gorgesapps.us`. The agent connects outbound on
+TCP 5665 and listens on loopback. For a rebuild, install `icinga2-bin` and
+`monitoring-plugins-basic`, verify the parent certificate against a trusted
+peer, and enroll with the host-specific Director ticket and a fresh local key.
+Accept commands and configuration, disable the sample configuration, validate
+with `icinga2 daemon -C` and enable icinga2. Keep credentials out of git.
+
+Director checks the HTTP 308 and HTTPS 200 responses and certificate expiry
+externally. The HFMaps HTTPS template inherits http and exposes http_sni.
+Enable both SSL and SNI with the production virtual host. The host overrides
+disk_space thresholds to 20% warning and 15% critical free space because
+/boot is smaller than the shared 1024 MiB warning threshold.
+
+Install from this directory as root after the application and backup timer:
+
+```bash
+install -m 0755 check-mapwarper /usr/local/sbin/
+install -m 0644 mapwarper-check@.service mapwarper-check@.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now mapwarper-check@{backup,render}.timer
+systemctl start mapwarper-check@{backup,render}.service
+```
+
+Every two minutes each successful check updates a separate root-owned timestamp.
+The Director template HFMaps freshness runs file_age on the agent. MapWarper
+backup and MapWarper render use file_age_file values `/run/mapwarper-backup.ok`
+and `/run/mapwarper-render.ok` respectively. Plugin defaults warn after four
+minutes and go critical after ten minutes or immediately on a missing file
+at check time. Scheduling and notification retries add latency. Keep nagios
+out of the Docker group and the backup directory.
+
+Use `journalctl -u mapwarper-check@backup -u mapwarper-check@render -n 40`
+to diagnose failures. Both require the production volume UUID. Backup checks
+the timer, service result and latest dump checksum and age (26 hours maximum).
+Render checks Compose health and fetches a known nonblank tile from mosaic 374
+through local HTTPS. Its unique query changes the Rails cache key. Revisit the
+probe if that mosaic is retired or cache keys change. After recovery confirm
+both timestamps advance and both services return OK in Icinga.

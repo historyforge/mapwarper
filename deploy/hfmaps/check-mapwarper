@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+trap 'echo "MapWarper $1 check failed at line $LINENO" >&2' ERR
+volume=/mnt/historyforge_maps_next
+mountpoint -q "$volume"
+[[ $(findmnt -n -o UUID --mountpoint "$volume") == dacdcea0-7bad-453e-adf5-17489d7698e6 ]]
+
+case "$1" in
+  backup)
+    systemctl is-active mapwarper-backup.timer
+    [[ $(systemctl show mapwarper-backup.service -p Result --value) == success ]]
+    cd "$volume/backups/mapwarper"
+    shopt -s nullglob
+    days=(20[0-9][0-9]-[01][0-9]-[0-3][0-9])
+    (( ${#days[@]} > 0 ))
+    latest=${days[-1]}
+    [[ -d $latest && ! -L $latest ]]
+    cd "$latest"
+    [[ -s database.dump && ! -L database.dump ]]
+    age=$(( $(date +%s) - $(stat -c %Y database.dump) ))
+    echo "$latest dump age: $age seconds"
+    (( age >= 0 && age <= 26*3600 ))
+    sha256sum database.dump | cmp - SHA256SUMS
+    ;;
+  render)
+    systemctl is-active mapwarper.service
+    compose=/usr/local/sbin/mapwarper-compose
+    states=$("$compose" ps -a --format '{{.Service}} {{.State}} {{.Health}}')
+    echo "$states"
+    for service in db renderer web; do
+      grep -Fxq "$service running healthy" <<< "$states"
+    done
+    grep -Eq '^proxy running *$' <<< "$states"
+    # Rails includes the query parameters in the WMS cache key.
+    url="https://maps.historyforge.net/mosaics/tile/374/14/4826/6031.png?monitor=$(date +%s%N)"
+    image=$(curl -fsS --max-time 15 --resolve maps.historyforge.net:443:127.0.0.1 "$url" |
+      "$compose" exec -T web identify -format '%m %wx%h %k' png:-)
+    echo "$image"
+    [[ $image =~ ^PNG\ 256x256\ ([0-9]+)$ ]]
+    (( BASH_REMATCH[1] > 1 ))
+    ;;
+  *) echo "Expected backup or render" >&2; exit 2 ;;
+esac
+
+# Only root can publish a success. Keep failures visible as stale timestamps.
+touch "/run/mapwarper-$1.ok"

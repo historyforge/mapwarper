@@ -1,0 +1,10 @@
+[Unit]
+Description=Check MapWarper %i for Icinga
+After=mapwarper.service mapwarper-backup.timer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/check-mapwarper %i
+TimeoutStartSec=45
+UMask=0022
+NoNewPrivileges=yes

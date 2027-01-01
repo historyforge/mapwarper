@@ -1,0 +1,10 @@
+[Unit]
+Description=Monitor MapWarper %i
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
