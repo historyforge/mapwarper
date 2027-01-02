@@ -48,4 +48,6 @@ GDAL_PATH = APP_CONFIG['gdal_path'] || ""
 #GDAL_MEMORY_LIMIT = APP_CONFIG['gdal_memory_limit']
 
 Rails.application.routes.default_url_options[:host] = ENV['BASE_URL']
-Devise.mailer_sender = APP_CONFIG['email']
+ActiveSupport.on_load(:action_mailer) do
+  default reply_to: APP_CONFIG.fetch('reply_to')
+end

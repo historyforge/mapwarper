@@ -1,8 +1,8 @@
 production:
   site_name: MapWarper
   full_site_name: MapWarper
-  email: mapwarper@localhost
-  reply_to: mapwarper@localhost
+  email: historyforge@thehistorycenter.net
+  reply_to: historyforge@thehistorycenter.net
   public_signup_enabled: false
   groups_enabled: true
   comments_enabled: false

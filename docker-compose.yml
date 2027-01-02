@@ -47,6 +47,7 @@ services:
         condition: service_healthy
     environment:
       BASE_URL: localhost:8080
+      MAILER_PROTOCOL: http
       MAPWARPER_CACHE_STORE:
       MAPWARPER_CACHE_METRICS:
       MAPWARPER_CACHE_SIZE_MIB:

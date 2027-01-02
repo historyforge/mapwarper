@@ -30,6 +30,11 @@ services:
       AIRBRAKE_ID: "1"
       AIRBRAKE_URL: https://errors.gorgesapps.us
       BASE_URL: maps.historyforge.net
+      MAILER_PROTOCOL: https
+      SMTP_HOST: smtp.sendgrid.net
+      SMTP_PORT: "587"
+      SMTP_USERNAME: apikey
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Missing SendGrid API key}
       MAPWARPER_CACHE_METRICS: "true"
     volumes:
       - *maps

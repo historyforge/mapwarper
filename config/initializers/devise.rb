@@ -7,11 +7,7 @@ Devise.setup do |config|
   # config.secret_key = '0daa2fd79c37ae77d590d4763f55ede214e736db64f34c6ed0c0f610f70b903516554fe409de10325f150c2b3492f58869b0508115efcf9b7c31bfb25646cda1'
 
   # ==> Mailer Configuration
-  # Configure the e-mail address which will be shown in Devise::Mailer,
-  # note that it will be overwritten if you use your own mailer class
-  # with default "from" parameter.
-  # mapwarper - this is defined by config/application_config.rb  with config/application.yml
-  config.mailer_sender = 'historyforge@thehistorycenter.net'
+  config.mailer_sender = APP_CONFIG.fetch('email')
 
   # Configure the class responsible to send e-mails.
   # config.mailer = 'Devise::Mailer'

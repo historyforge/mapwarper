@@ -55,11 +55,12 @@ Rails.application.configure do
   # application.js, application.css, and all non-JS/CSS in app/assets folder are already added.
   # config.assets.precompile += %w( search.js )
 
-  # Ignore bad email addresses and do not raise email delivery errors.
-  # Set this to true and configure the email server for immediate delivery to raise delivery errors.
   config.action_mailer.raise_delivery_errors = true
   config.action_mailer.delivery_method = :smtp
-  config.action_mailer.default_url_options = { host: ENV['BASE_URL'] }
+  config.action_mailer.default_url_options = {
+    host: ENV['BASE_URL'],
+    protocol: ENV.fetch('MAILER_PROTOCOL', 'https')
+  }
   config.action_mailer.smtp_settings = {
       address:        ENV['SMTP_HOST'],
       port:           ENV['SMTP_PORT'],

@@ -2,6 +2,25 @@
 
 Production uses the base docker-compose.yml, the wrapper and systemd mount requirements from ../hfmaps-next, and this directory’s production overlay and Caddyfile. The rehearsal installer overwrites the production configuration. Keep it off the production host.
 
+## Password resets and other mail
+
+Set `SMTP_PASSWORD` to the HistoryForge SendGrid API key in the existing
+root-owned `/srv/mapwarper/.env` (mode 0600). The production overlay requires
+a nonempty key and passes it only to web. Keep it out of the checkout and
+use `mapwarper-compose config --quiet` to validate without printing secrets.
+After rotation, run `mapwarper-compose up -d --no-deps --no-build --wait web`.
+The overlay sets `MAILER_PROTOCOL=https` for public links. Local Docker and the
+private rehearsal use HTTP. Install the HFMaps application.yml as described
+below to set the sender and reply address. From the checkout on the host,
+check the rendered message without sending mail or changing a user account.
+
+```sh
+mapwarper-compose exec -T web bundle exec rails runner - < test/production/password_reset_check.rb
+```
+
+Check delivery by requesting a reset for an account you control and confirming
+that the message arrives with a working HTTPS link.
+
 ## Errbit
 
 Before installing the production overlay, create `/etc/mapwarper/errbit.env`
