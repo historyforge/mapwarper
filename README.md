@@ -4,9 +4,17 @@ MapWarper is an open source application for **geo-rectifying historical maps**.
 It lets you line up a scanned map with a modern basemap so you can compare
 the same place across time.
 
-The original [MapWarper](https://mapwarper.net) is open to the public.
-The modern version maintained in this repository runs at
-[HistoryForge Maps](https://maps.historyforge.net).
+The original [MapWarper](https://mapwarper.net/) is based on
+[timwaters/mapwarper](https://github.com/timwaters/mapwarper).
+This modern version runs at [HistoryForge Maps](https://maps.historyforge.net)
+and stays faithful to the original map editing and rectification workflow.
+
+Upgrading an existing installation may take more than pulling the latest
+code and redeploying. Review the database, map storage and rendering
+requirements before switching over.
+
+Each installation can independently [turn off public signup, groups,
+comments and API access](#optional-features).
 
 ## How rectification works
 
