@@ -1,6 +1,17 @@
 require 'test_helper'
 
 class ApiContractTest < ActionDispatch::IntegrationTest
+  test 'the public API guide renders from the packaged Markdown' do
+    get '/api/v1'
+
+    assert_response :success
+    assert_equal 'text/html', response.media_type
+    assert_select '#warper-maindiv h1', text: 'MapWarper API v1'
+    assert_select '#warper-maindiv pre code', text: /maps\.json/
+    links = assert_select '#warper-maindiv a[href^="#"]'
+    links.each { |link| assert_select link['href'], count: 1 }
+  end
+
   test 'an existing legacy account can sign in and its password is upgraded' do
     user = create(:user)
     legacy_hash = "{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=\n" # Historical encoding of the synthetic password "password".
