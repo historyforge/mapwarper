@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Deploy one verified MapWarper image. Run as root on HFMaps."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from urllib.request import urlopen
+
+ROOT = Path('/etc/mapwarper')
+PINS = ROOT / 'images.yml'
+COMPOSE = '/usr/local/sbin/mapwarper-compose'
+PROJECT = 'historyforge/mapwarper'
+REPOS = {s: 'ghcr.io/' + PROJECT + suffix for s, suffix in
+         [('web', ''), ('renderer', '-renderer'), ('db', '-db')]}
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def output(*args, **kwargs):
+    return subprocess.check_output(args, text=True, **kwargs).strip()
+
+
+def github(path):
+    with urlopen(f'https://api.github.com/repos/{PROJECT}/{path}', timeout=20) as response:
+        return json.load(response)
+
+
+def release(revision):
+    require(re.fullmatch('[0-9a-f]{7,40}', revision), 'Supply a commit SHA (7–40 hex digits)')
+    sha = github(f'commits/{revision}')['sha']
+    require(sha.startswith(revision), 'Unexpected commit returned by GitHub')
+    runs = github('actions/workflows/ci.yml/runs?branch=master&event=push&head_sha=' + sha)
+    for run in runs['workflow_runs']:
+        if run['head_sha'] == sha and run['conclusion'] == 'success':
+            jobs = github(f"actions/runs/{run['id']}/jobs")['jobs']
+            if any(step['name'] == 'Publish and verify the tested images' and
+                   step['conclusion'] == 'success' for job in jobs for step in job['steps']):
+                print('Verified', run['html_url'])
+                return sha
+    raise SystemExit(f'No successful master publication for {sha}')
+
+
+def image(ref):
+    return json.loads(output('docker', 'image', 'inspect', ref))[0]
+
+
+def pull(service, sha):
+    repo = REPOS[service]
+    tag = f'{repo}:sha-{sha}'
+    subprocess.run(['docker', 'pull', tag], check=True)
+    info = image(tag)
+    labels = info['Config']['Labels']
+    require(labels['org.opencontainers.image.revision'] == sha and
+            labels['org.opencontainers.image.source'] == 'https://github.com/' + PROJECT,
+            'Image metadata does not match the requested release')
+    matches = [d for d in info['RepoDigests'] if d.startswith(repo + '@')]
+    require(len(matches) == 1, f'Expected one registry digest for {tag}')
+    return matches[0], info['Id']
+
+
+def overlay(pins):
+    if not pins:
+        return 'services: {}\n'
+    lines = ['services:']
+    for service, ref in sorted(pins.items()):
+        require(re.fullmatch(re.escape(REPOS[service]) + '@sha256:[a-f0-9]{64}', ref),
+                f'Invalid digest pin for {service}')
+        lines.extend([f'  {service}:', '    build: !reset null', f'    image: {ref}'])
+    return '\n'.join(lines) + '\n'
+
+
+def config(env):
+    return json.loads(output(COMPOSE, 'config', '--format', 'json', env=env))
+
+
+def containers():
+    # Include stopped containers so a failed replacement can be rolled back.
+    ids = output(COMPOSE, 'ps', '-aq').split()
+    fmt = '{{index .Config.Labels "com.docker.compose.service"}} {{.Id}} {{.State.StartedAt}} {{.RestartCount}} {{.Image}}'
+    rows = output('docker', 'inspect', '--format', fmt, *ids).splitlines()
+    result = {}
+    for row in rows:
+        service, *state = row.split()
+        require(service not in result, f'Multiple containers for {service}. Check concurrent jobs.')
+        result[service] = state
+    return result
+
+
+def verify_config(before, after, service, ref):
+    spec = after['services'][service]
+    require(spec.get('image') == ref and ('build' in spec) == (ref is None),
+            'Compose did not select the expected image and build settings')
+    # All other services, credentials, networks and mounts must be identical.
+    for model in (before, after):
+        spec = model['services'][service]
+        spec.pop('build', None)
+        spec.pop('image', None)
+    require(before == after, 'Unexpected Compose change outside the selected image')
+
+
+def deploy(service, revision, check):
+    current = config(os.environ)
+    pins = {s: current['services'][s]['image'] for s in REPOS if 'image' in current['services'][s]}
+    require(PINS.read_text() == overlay(pins), 'Unexpected images.yml content. Check for manual edits.')
+    previous = ROOT / f'previous-{service}.json'
+    before = containers()
+    require(set(before) - {service} == (set(REPOS) | {'proxy'}) - {service},
+            'Expected all other HFMaps containers to be present')
+    old = pins.get(service)
+    if revision:
+        running = image(old or f'mapwarper-{service}')
+        require(service in before and before[service][-1] == running['Id'],
+                'Running image differs from configured image. Reconcile before deploying.')
+        sha = release(revision)
+        if old:
+            base = running['Config']['Labels']['org.opencontainers.image.revision']
+            if base != sha:
+                print(f'Review changes: https://github.com/{PROJECT}/compare/{base}..{sha}')
+        ref, expected = pull(service, sha)
+    else:
+        saved = json.loads(previous.read_text())
+        require(saved['replacement'] == old, 'Rollback record does not match the current pin')
+        ref, expected = saved['ref'], saved['id']
+        require(image(ref or f'mapwarper-{service}')['Id'] == expected, 'Previous image missing or changed')
+
+    print(f'{service}: {old or before[service][-1]} -> {ref or expected}', flush=True)
+    if ref is None:
+        del pins[service]
+    else:
+        pins[service] = ref
+    with tempfile.TemporaryDirectory(dir=ROOT) as work:
+        candidate = Path(work) / 'images.yml'
+        candidate.write_text(overlay(pins))
+        env = dict(os.environ, MAPWARPER_IMAGES=str(candidate))
+        proposed = config(env)
+        verify_config(current, proposed, service, ref)
+        if service == 'web':
+            subprocess.run([COMPOSE, 'run', '--rm', '-T', '--no-deps', '--pull', 'never',
+                            'web', 'bundle', 'exec', 'rails', 'runner',
+                            'ActiveRecord::Migration.check_all_pending!'], check=True, env=env)
+        if service == 'db':
+            running = output(COMPOSE, 'exec', '-T', 'db', 'postgres', '--version')
+            target = output('docker', 'run', '--rm', '--network', 'none', '--entrypoint',
+                            'postgres', expected, '--version')
+            print(f'{running} -> {target}')
+            require(running.split()[2].split('.')[0] == target.split()[2].split('.')[0],
+                    'PostgreSQL major upgrades require a separate migration')
+        require(before == containers(), 'Containers changed during preflight')
+        if check:
+            print('Preflight passed. No pins or running services changed.')
+            return
+        if old != ref:
+            if revision:
+                record = Path(work) / 'previous.json'
+                record.write_text(json.dumps(dict(ref=old, id=before[service][-1], replacement=ref)) + '\n')
+                record.replace(previous)
+            candidate.replace(PINS)
+            if revision:
+                print(f'Pin installed. If verification fails inspect services before running '
+                      f'mapwarper-deploy rollback {service}.', flush=True)
+        subprocess.run([COMPOSE, 'up', '-d', '--no-build', '--pull', 'never', '--no-deps',
+                        '--wait', '--wait-timeout', '180', service], check=True)
+    after = containers()
+    require(after.pop(service)[-1] == expected, 'Unexpected running image')
+    before.pop(service, None)
+    require(before == after, 'Another service changed during deployment')
+    subprocess.run(['/usr/local/sbin/check-mapwarper', 'render'], check=True)
+    print(f'Verified {service} {expected}. Other containers unchanged.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=[*REPOS, 'rollback'])
+    parser.add_argument('target', help='commit SHA, or service name for rollback')
+    parser.add_argument('--check', action='store_true', help='pull and validate without switching')
+    args = parser.parse_args()
+    require('MAPWARPER_IMAGES' not in os.environ, 'Unset MAPWARPER_IMAGES before deployment')
+    os.umask(0o077)
+    with open('/run/mapwarper-deploy.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == 'rollback':
+            require(args.target in REPOS, 'Specify web, renderer or db')
+            deploy(args.target, None, args.check)
+        else:
+            deploy(args.action, args.target, args.check)
+
+
+if __name__ == '__main__':
+    main()

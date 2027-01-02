@@ -1,6 +1,96 @@
 # HFMaps production
 
-Production uses the base docker-compose.yml, the wrapper and systemd mount requirements from ../hfmaps-next, and this directory’s production overlay and Caddyfile. The rehearsal installer overwrites the production configuration. Keep it off the production host.
+Production uses the base docker-compose.yml, the systemd mount requirements
+from ../hfmaps-next, and this directory's wrapper, overlay and Caddyfile.
+The rehearsal installer overwrites production configuration. Keep it off
+the production host.
+
+## Deploy a single image
+
+Run as root on HFMaps. [GitHub Actions](https://github.com/historyforge/mapwarper/actions/workflows/ci.yml)
+tests and publishes the web, renderer and database images on successful
+pushes to master. Publication never changes the server. Use the commit
+SHA of a successful release. For example, to switch Rails alone:
+
+```sh
+mapwarper-deploy web f55f41b --check
+mapwarper-deploy web f55f41b
+mapwarper-compose ps
+mapwarper-compose config --images
+```
+
+Use a full SHA or at least seven unambiguous hex digits. The tool checks
+the master push and publication step, pulls the public GHCR tag, verifies
+its source and revision labels, and pins the resolved digest. No GitHub
+credential is required. Compare the printed digest to the run summary.
+GitHub API rate limits or registry failures stop the release before switching.
+The workflow filename and publish step name are part of this check.
+
+`--check` pulls the candidate and validates the merged configuration. For
+Rails it runs Active Record's pending migration check in a disposable web
+container against the production database. It leaves the pins and running
+services alone. Pending migrations require a separate reviewed migration
+plan. Review the changes since each service's deployed revision, especially
+the Rails–renderer protocol, shared storage and database compatibility.
+CI tests a matching set of images. Independently deployed versions must
+still work together. Check out and install any required host configuration
+separately. An image deployment does not update /srv/mapwarper.
+
+The tool serializes deployments with a host lock. Coordinate other manual
+Compose work separately. It saves the old image identity, atomically replaces
+the pin file, then runs `up` for only the selected service with dependencies,
+building and pulling disabled. Expect a brief interruption and a cold cache
+for web. It verifies the image ID, compares all other container IDs, start
+times, restart counts and image IDs, and checks a fresh PNG through Caddy.
+A failed check returns an error. Inspect the pins, containers and logs
+before deciding whether to roll back.
+
+- Use `mapwarper-deploy renderer SHA` for Python, MapScript or renderer image
+  changes. Check compatibility with the running Rails process first.
+- Use `mapwarper-deploy db SHA` only during a planned database maintenance
+  window, after a verified backup and PostGIS compatibility review. The
+  tool rejects PostgreSQL major version changes. It never migrates data,
+  applies extension upgrades or drops volumes.
+- Caddy is managed independently. Keep using the wrapper for all services,
+  including backups and restarts. Do not run bare Compose on this host.
+
+### Roll back one service
+
+```sh
+mapwarper-deploy rollback web --check
+mapwarper-deploy rollback web
+```
+
+One previous image per service is recorded in
+`/etc/mapwarper/previous-SERVICE.json`. Rollback checks the current pin
+and the saved local image ID. It does not contact GitHub. The first
+rollback restores the previous local image by removing that service's pin.
+Keep those local image tags intact and avoid pruning rollback images.
+Rollback cannot undo schema or data changes. Review their compatibility
+before proceeding. A failed switch may have already installed the new
+pin, which also controls the next systemd start.
+
+### Install on an existing local-build host
+
+Use Python 3, Docker Compose with support for `!reset` (verified on HFMaps
+2.40.3), and the existing HFMaps stack and `check-mapwarper` probe.
+Run from this directory. The initial empty overlay keeps all local builds
+in place. Never reinitialize it on an existing pinned host.
+
+```sh
+python3 test_deploy.py
+(umask 077; set -C; printf 'services: {}\n' > /etc/mapwarper/images.yml)
+install -m 0755 mapwarper-compose mapwarper-deploy /usr/local/sbin/
+mapwarper-compose config --quiet
+```
+
+For subsequent upgrades install only the two scripts. The wrapper adds
+`/etc/mapwarper/images.yml` last, after the base and production files.
+Back up this generated file and the rollback records with the host
+configuration. Never set `MAPWARPER_IMAGES` in the host environment.
+The tool uses it only to preview candidate overlays. Unpinned services
+retain their existing build configuration. Keep their local images
+available for systemd's `--no-build` startup.
 
 ## Password resets and other mail
 
