@@ -1,0 +1,52 @@
+name: MapWarper handbook
+
+on:
+  pull_request:
+    paths: &sources
+      - 'docs/**'
+      - 'BUG_LEDGER.md'
+      - 'bin/build-wiki'
+      - '.github/workflows/wiki.yml'
+  push:
+    branches: [master]
+    paths: *sources
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bin/build-wiki "$RUNNER_TEMP/preview"
+
+  publish:
+    needs: preview
+    if: github.repository == 'historyforge/mapwarper' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: publish-wiki
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Update wiki from master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          wiki="$RUNNER_TEMP/wiki"
+          git clone https://github.com/historyforge/mapwarper.wiki.git "$wiki"
+          bin/build-wiki "$wiki"
+          cd "$wiki"
+          git add -A -- '*.md'
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update MapWarper handbook'
+          git push origin HEAD:master

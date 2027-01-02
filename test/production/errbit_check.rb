@@ -1,4 +1,4 @@
-# Run in the production web image with networking disabled. See deploy/hfmaps/README.md.
+# Run in the production web image with networking disabled.
 require 'socket'
 require 'timeout'
 

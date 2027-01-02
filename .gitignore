@@ -62,3 +62,4 @@ test/test_files/*
 
 # Local deployment history and planning notes
 /HFMAPS_LEDGER.md
+/deploy/hfmaps/README.md
