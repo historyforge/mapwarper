@@ -24,7 +24,11 @@ services:
         read_only: true
   web:
     <<: *service
+    env_file:
+      - /etc/mapwarper/errbit.env
     environment:
+      AIRBRAKE_ID: "1"
+      AIRBRAKE_URL: https://errors.gorgesapps.us
       BASE_URL: maps.historyforge.net
     volumes:
       - *maps

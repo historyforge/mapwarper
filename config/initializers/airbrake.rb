@@ -1,87 +1,34 @@
-if defined?(Airbrake) && ENV['AIRBRAKE_ID']
-
+if defined?(Airbrake) && ENV.key?('AIRBRAKE_ID')
   Airbrake.configure do |config|
-    config.project_id = ENV['AIRBRAKE_ID'] || 1
-    config.project_key = ENV['AIRBRAKE_KEY']
-    config.host    = ENV['AIRBRAKE_URL']
-    # config.port    = 80
-    # config.secure  = config.port == 443
+    config.project_id = ENV.fetch('AIRBRAKE_ID')
+    config.project_key = ENV.fetch('AIRBRAKE_KEY')
+    raise 'AIRBRAKE_KEY must not be empty' if config.project_key.blank?
+
+    config.error_host = ENV.fetch('AIRBRAKE_URL')
+    raise 'AIRBRAKE_URL must not be empty' if config.error_host.blank?
+
     config.environment = Rails.env
-    config.ignore_environments = %w(development test)
-    # config.ignore << 'Net::ReadTimeout' << 'Net::OpenTimeout'
+    config.ignore_environments = %w[development test]
+
+    # Errbit accepts notices. Do not contact Airbrake for settings or telemetry.
+    config.remote_config = false
+    config.performance_stats = false
+    config.query_stats = false
+    config.job_stats = false
   end
 
-  IGNORED_ERRORS = %w{
-    ActiveRecord::RecordNotFound
-    AbstractController::ActionNotFound
-    SIGTERM
-  }
+  ignored = %w[ActiveRecord::RecordNotFound AbstractController::ActionNotFound SIGTERM]
   Airbrake.add_filter do |notice|
-    notice.ignore! if notice[:errors].any? { |error| IGNORED_ERRORS.include? error[:type] }
-  end
-
-  if Airbrake.const_defined?('SENSITIVE_RACK_VARS')
-    %w{
-      SENSITIVE_RACK_VARS
-      RACK_VARS_CONTAINING_INSTANCES
-      SENSITIVE_ENV_VARS
-      FILTERED_RACK_VARS}.each do |name|
-      Airbrake.send :remove_const, name.to_sym
+    if notice[:errors].any? { |error| ignored.include?(error[:type]) }
+      notice.ignore!
+      next
     end
+
+    # Keep the exception, backtrace and route without collecting request data.
+    notice[:context].slice!(:environment, :component, :action, :route, :httpMethod,
+                            :severity, :version, :versions, :rootDirectory)
+    notice[:environment].clear
+    notice[:params].clear
+    notice[:session] = {}
   end
-
-  module Airbrake
-    SENSITIVE_RACK_VARS = %w(
-      HTTP_X_CSRF_TOKEN
-      HTTP_COOKIE
-
-      action_dispatch.request.unsigned_session_cookie
-      action_dispatch.cookies
-      action_dispatch.unsigned_session_cookie
-      action_dispatch.secret_key_base
-      action_dispatch.signed_cookie_salt
-      action_dispatch.encrypted_cookie_salt
-      action_dispatch.encrypted_signed_cookie_salt
-      action_dispatch.http_auth_salt
-      action_dispatch.secret_token
-
-      rack.request.cookie_hash
-      rack.request.cookie_string
-      rack.request.form_vars
-
-      rack.session
-      rack.session.options
-  )
-
-    RACK_VARS_CONTAINING_INSTANCES = %w(
-      action_controller.instance
-
-      action_dispatch.backtrace_cleaner
-      action_dispatch.routes
-      action_dispatch.logger
-      action_dispatch.key_generator
-
-      rack-cache.storage
-
-      rack.errors
-      rack.input
-  )
-
-    SENSITIVE_ENV_VARS = [
-        /database_url/i,
-        /encryption_key/i,
-        /pepper/i,
-        /aws/i,
-        /twilio/i,
-        /secret/i,
-        /password/i,
-        /twitter/i,
-        /token/i,
-        /api/i
-    ]
-
-    FILTERED_RACK_VARS = SENSITIVE_RACK_VARS + SENSITIVE_ENV_VARS + RACK_VARS_CONTAINING_INSTANCES
-  end
-
-
 end

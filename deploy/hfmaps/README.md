@@ -2,6 +2,19 @@
 
 Production uses the base docker-compose.yml, the wrapper and systemd mount requirements from ../hfmaps-next, and this directory’s production overlay and Caddyfile. The rehearsal installer overwrites the production configuration. Keep it off the production host.
 
+## Errbit
+
+Before installing the production overlay, create `/etc/mapwarper/errbit.env`
+on the host as root with mode 0600. Set `AIRBRAKE_KEY` to the API key from
+[HistoryForge MapWarper](https://errors.gorgesapps.us/apps/5b01f7fe20457c00ea4f55ae).
+Keep this file outside the checkout. Errbit identifies the application by key.
+The numeric project ID supplies the Airbrake client’s required URL segment.
+
+Only the web service reads this file. Recreate web after rotating the key.
+Check the Errbit dashboard for a new notice after sending a synthetic exception.
+The notifier omits request parameters, headers, session data and full URLs.
+Exception messages and backtraces still go to Errbit.
+
 ## HFMaps feature settings
 
 Install the site configuration before activating this Compose overlay. Only the web service reads it. The existing Docker account runs as UID and GID 10001. The file keeps public signup closed and groups enabled. Turning off comments hides the UI and disables the routes while retaining existing records. The production overlay sets `api_enabled: false` in the mounted application configuration. This closes the v1 guide, data and authentication routes while preserving WMS and XYZ access.
