@@ -2,6 +2,7 @@ defaults: &defaults
   public_signup_enabled: true
   groups_enabled: true
   comments_enabled: true
+  api_enabled: true
   email: example_user@example.com
   addthis_twitter_user: example_user@example.com
   addthis_user: example_user

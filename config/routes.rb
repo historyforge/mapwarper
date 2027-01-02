@@ -155,7 +155,7 @@ Rails.application.routes.draw do
   
   get '/search' => 'home#search', :as => 'search'
    
-  namespace :api do
+  namespace :api, constraints: ->(_request) { Features.api? } do
     namespace :v1 do
       get '/' =>  'api#index'
       constraints defaults: {format: "json"} do

@@ -22,7 +22,7 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
     # sign_in_and_redirect @user, :event => :authentication
     sign_in @user, :event => :authentication
     
-    if ['inAppBrowser', 'newWindow'].include?(omniauth_window_type)
+    if Features.api? && ['inAppBrowser', 'newWindow'].include?(omniauth_window_type)
       render :layout => nil, :template => "devise/omniauth_external_window"
     else
       redirect_to after_sign_in_path_for(@user)

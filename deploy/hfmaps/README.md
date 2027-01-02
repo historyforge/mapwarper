@@ -4,7 +4,7 @@ Production uses the base docker-compose.yml, the wrapper and systemd mount requi
 
 ## HFMaps feature settings
 
-Install the site configuration before activating this Compose overlay. Only the web service reads it. The existing Docker account runs as UID and GID 10001. The file keeps public signup closed and groups enabled. Turning off comments hides the UI and disables the routes while retaining existing records.
+Install the site configuration before activating this Compose overlay. Only the web service reads it. The existing Docker account runs as UID and GID 10001. The file keeps public signup closed and groups enabled. Turning off comments hides the UI and disables the routes while retaining existing records. The production overlay sets `api_enabled: false` in the mounted application configuration. This closes the v1 guide, data and authentication routes while preserving WMS and XYZ access.
 
 ```sh
 install -m 0640 -o root -g 10001 application.yml /etc/mapwarper/application.yml
@@ -13,7 +13,7 @@ mapwarper-compose config --quiet
 mapwarper-compose up -d --no-build --no-deps --force-recreate --wait web
 ```
 
-After a change, verify that /groups and /u/sign_in return 200, and /comments, /maps/14/comments, /layers/374/comments and /u/sign_up return 404. Check /maps/tag.rss?id=long+island and a public WMS render as well.
+After a change, verify that /groups and /u/sign_in return 200, and /comments, /maps/14/comments, /layers/374/comments, /u/sign_up, /api/v1 and /api/v1/maps.json return 404. Check /maps/tag.rss?id=long+island and a public WMS render as well.
 
 ## Nightly database backup
 

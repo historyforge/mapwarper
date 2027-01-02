@@ -13,7 +13,9 @@
 
   <p>
   <label for="metadata"><b><%= t('.metadata') %></b></label> <br />
-  (<a href="/api/v1/#imports"><%= t('.metadata_hint') %></a>)<br />
+  <% if Features.api? %>
+    (<a href="/api/v1/#imports"><%= t('.metadata_hint') %></a>)<br />
+  <% end %>
     <%= f.file_field :metadata %>
   </p>
 

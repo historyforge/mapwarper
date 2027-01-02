@@ -15,7 +15,11 @@ module Features
     APP_CONFIG.fetch('comments_enabled', true)
   end
 
-  %w[public_signup_enabled groups_enabled comments_enabled].each do |key|
+  def self.api?
+    APP_CONFIG.fetch('api_enabled', true)
+  end
+
+  %w[public_signup_enabled groups_enabled comments_enabled api_enabled].each do |key|
     unless [true, false].include?(APP_CONFIG.fetch(key, true))
       raise ArgumentError, "#{key} in #{CONFIG_PATH} must be a YAML boolean"
     end

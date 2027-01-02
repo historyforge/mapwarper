@@ -11,13 +11,19 @@ calls a collection of sheets a **mosaic**. The API calls it a **layer**.
 
 ## Search
 
-Try a public search on [HistoryForge Maps](https://maps.historyforge.net).
+The API is enabled by default. Set `api_enabled: false` in the active
+environment in `config/application.yml` and restart Rails to return 404
+for all `/api/v1` requests, including this guide. HistoryForge Maps disables
+the API. WMS and XYZ tiles remain available independently.
+
+Try a public search on an API-enabled installation. The examples use the
+local Docker Compose stack.
 This Bash example uses curl and jq to print the first five matching map IDs
 and titles. An empty result means no matching sheets were found.
 
 ```bash
 set -o pipefail
-api=https://maps.historyforge.net/api/v1
+api=http://localhost:8080/api/v1
 curl -fsS -G "$api/maps.json" --data-urlencode 'query=Ithaca' -d per_page=5 |
   jq -r '.data[] | [.id, .attributes.title] | @tsv'
 ```

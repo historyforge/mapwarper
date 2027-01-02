@@ -12,7 +12,11 @@ class FeatureFlagsTest < ActionDispatch::IntegrationTest
   end
 
   test 'existing installations without feature keys keep their links and routes' do
-    %w[public_signup_enabled comments_enabled groups_enabled].each { |key| APP_CONFIG.delete(key) }
+    %w[public_signup_enabled comments_enabled groups_enabled api_enabled].each { |key| APP_CONFIG.delete(key) }
+    get '/api/v1'
+    assert_response :success
+    get help_path
+    assert_select 'a[href="/api/v1"]'
     get new_user_session_path
     assert_select 'a[href=?]', new_user_registration_path
     get groups_path
@@ -22,6 +26,31 @@ class FeatureFlagsTest < ActionDispatch::IntegrationTest
     get layer_path(layer)
     assert_select 'a[href=?]', comments_layer_path(layer)
     assert_select 'a[href=?]', comments_path
+  end
+
+  test 'disabling the API closes documentation, data, writes and token routes only' do
+    APP_CONFIG['api_enabled'] = false
+    get '/api/v1'
+    assert_response :not_found
+    get '/api/v1/maps.json'
+    assert_response :not_found
+    post '/api/v1/auth/sign_in.json', params: {}, as: :json
+    assert_response :not_found
+    get help_path
+    assert_response :success
+    assert_select 'a[href="/api/v1"]', count: 0
+
+    sign_in create(:admin)
+    get new_import_path
+    assert_response :success
+    assert_select 'a[href^="/api/v1"]', count: 0
+    map = create(:available_map)
+    assert_no_difference 'Map.count' do
+      delete "/api/v1/maps/#{map.id}.json"
+      assert_response :not_found
+    end
+    get map_path(map)
+    assert_response :success
   end
 
   test 'closing registration hides signup and blocks account creation while retaining account settings' do
@@ -75,6 +104,19 @@ class FeatureFlagsTest < ActionDispatch::IntegrationTest
     get edit_user_registration_path
     assert_response :success
     assert_select 'a[href=?]', user_path(user)
+
+    sign_out user
+    get '/u/auth/github/callback', params: { omniauth_window_type: 'newWindow' }
+    assert_response :success
+    assert_includes response.body, user.authentication_token
+
+    sign_out user
+    APP_CONFIG['api_enabled'] = false
+    get '/u/auth/github/callback', params: { omniauth_window_type: 'newWindow' }
+    assert_response :redirect
+    refute_includes response.body, user.authentication_token
+    get edit_user_registration_path
+    assert_response :success
   ensure
     OmniAuth.config.test_mode = previous_mode
     OmniAuth.config.mock_auth[:github] = previous_auth

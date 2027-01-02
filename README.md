@@ -110,16 +110,17 @@ See the [HistoryForge production runbook](deploy/hfmaps/README.md) for
 site configuration and backups. The [rehearsal runbook](deploy/hfmaps-next/README.md)
 is for a separate test server. Its installer overwrites production settings.
 
-## Public signup, groups and comments
+## Optional features
 
 The [HistoryForge production configuration](deploy/hfmaps/application.yml)
-keeps groups enabled and disables public signup and comments.
+keeps groups enabled and disables public signup, comments and the v1 API.
 
 ```yaml
 production:
   public_signup_enabled: false
   groups_enabled: true
   comments_enabled: false
+  api_enabled: false
 ```
 
 * Set `public_signup_enabled` to `false` to hide registration and block new
@@ -129,6 +130,10 @@ production:
   membership routes.
 * Set `comments_enabled` to `false` to hide comments on maps and mosaics
   and disable submission and moderation.
+* Set `api_enabled` to `false` to close all `/api/v1` routes, including the
+  guide and token endpoints. This also hides the guide links and disables
+  OAuth token delivery to external windows. Browser sign-in, the editor,
+  WMS, XYZ tiles and exports remain available. Existing tokens are retained.
 
 Disabled pages and write routes return HTTP 404. Existing data is preserved.
 Use unquoted YAML booleans. Each setting defaults to `true` if omitted.

@@ -6,6 +6,7 @@ production:
   public_signup_enabled: false
   groups_enabled: true
   comments_enabled: false
+  api_enabled: false
   disabled_site: false
   geoparse_enable: false
   import_maps_sftp_path: /app/storage/imports
