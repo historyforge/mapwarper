@@ -223,20 +223,15 @@ set `MAPWARPER_CHROME_NO_SANDBOX=1`.
 
 ## Production cache
 
-Rails caches rendered WMS and XYZ images and other Rails cache entries in
-memory. Each Puma process has a **128 MiB** budget shared by all its threads.
-Entries are evicted as the cache fills. Restarting a process clears its cache.
-Allow for a separate budget per worker, plus Rails and rendering overhead.
+MapWarper uses Rails `MemoryStore` by default, with **128 MiB per Puma
+process** shared across threads. Set `MAPWARPER_CACHE_SIZE_MIB` to a positive
+whole number to change it. To use Rails `FileStore`, set
+`MAPWARPER_CACHE_STORE=file` and unset `MAPWARPER_CACHE_SIZE_MIB`.
+The file store has **no automatic size limit**.
 
-Set `MAPWARPER_CACHE_SIZE_MIB` to a positive whole number of MiB in the web
-process environment or Compose `.env` file. For example, to use 64 MiB, add
-`MAPWARPER_CACHE_SIZE_MIB=64` and recreate the web service with
-`docker compose up -d --force-recreate web`. Omit the variable for the default.
-An empty or invalid value prevents startup.
-
-When upgrading from the file store, existing files under `tmp/cache/rails`
-are no longer used. Remove them only after all processes using the old store
-have stopped.
+See [Choosing and sizing the production cache](CACHE.md) for a decision
+guide, a worked memory budget, deployment steps and the HFMaps measurements
+behind the default.
 
 ## Source image conversion
 

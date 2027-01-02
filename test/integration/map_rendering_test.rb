@@ -265,6 +265,23 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     ENV['MAPSCRIPT_SOCKET'] = previous_socket
   end
 
+  test 'a second file store can serve a cached mosaic without the renderer' do
+    Dir.mktmpdir do |directory|
+      config = ProductionCache.configuration({ 'MAPWARPER_CACHE_STORE' => 'file' }, root: Pathname.new(directory))
+      assert_equal :file_store, config.first
+      path = "/mosaics/wms/#{@layer.id}"
+      Rails.stubs(:cache).returns(ActiveSupport::Cache.lookup_store(*config))
+      get path, params: GET_MAP
+      assert_png_pixel(WEST, 64)
+
+      Rails.stubs(:cache).returns(ActiveSupport::Cache.lookup_store(*config))
+      without_renderer do
+        get path, params: GET_MAP
+        assert_png_pixel(WEST, 64)
+      end
+    end
+  end
+
   test 're-rectification refreshes cached map and mosaic renders in the same second' do
     with_render_cache do |edit_time|
       map_wms = "/maps/wms/#{@map.id}"
