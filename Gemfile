@@ -23,7 +23,7 @@ gem 'omniauth-mediawiki'
 gem 'omniauth-facebook'
 gem 'omniauth-rails_csrf_protection'
 
-gem 'sass-rails', '~>5.0.7'
+gem 'sprockets-rails'
 gem 'uglifier'
 gem 'jquery-rails'
 # Map and mosaic tabs still use the legacy tabsselect event (935fb78).

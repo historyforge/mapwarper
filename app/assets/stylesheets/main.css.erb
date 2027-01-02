@@ -478,7 +478,7 @@ a:hover {
 
 
 h1 {
-	background: asset_url('header_logo.png') 0 50% scroll no-repeat; 
+	background: url("<%= asset_path 'header_logo.png' %>") 0 50% scroll no-repeat;
   padding: 10px 1em; 
 }
 
@@ -494,8 +494,6 @@ h1 a, h1 a:link, h1 a:visited {
 	margin-bottom: 10px;
 }
 
-p {
-}
 .nypl_link {
 	background: #5e564b;
 	font-size: small;
@@ -523,49 +521,47 @@ p {
 /* rules for locale switcher */
 
 .headerDiv .locale-switcher {
-
 	display: inline-block;
 	position: relative;
 	width: auto;
 	text-align: left;
+}
 
-	.selected-locale {
-		cursor: default;
-	}
+.headerDiv .locale-switcher .selected-locale {
+	cursor: default;
+}
 
-	.selecticve-locale-items {
-		display: none;
-		position: absolute;
-		top: 25px;
-		right: 16px;
-		width: auto;
-		white-space: nowrap;
-		
-		.locale-item {
-			width: 100%;
-		}
+.headerDiv .locale-switcher .selecticve-locale-items {
+	display: none;
+	position: absolute;
+	top: 25px;
+	right: 16px;
+	width: auto;
+	white-space: nowrap;
+}
 
-		.selective-locale {
-			border-radius: 0;
-			width: 100%;
-		}
+.headerDiv .locale-switcher .selecticve-locale-items .locale-item {
+	width: 100%;
+}
 
-		.locale-item:first-child .selective-locale {
-			border-top-right-radius: 4px;
-			border-top-left-radius: 4px;
-		}
+.headerDiv .locale-switcher .selecticve-locale-items .selective-locale {
+	border-radius: 0;
+	width: 100%;
+}
 
-		.locale-item:last-child .selective-locale {
-			border-bottom-right-radius: 4px;
-			border-bottom-left-radius: 4px;
-		}
-	}
+.headerDiv .locale-switcher .selecticve-locale-items .locale-item:first-child .selective-locale {
+	border-top-right-radius: 4px;
+	border-top-left-radius: 4px;
+}
 
-	&:hover, &:active {
-		.selecticve-locale-items {
-			display: inline-block;
-		}
-	}
+.headerDiv .locale-switcher .selecticve-locale-items .locale-item:last-child .selective-locale {
+	border-bottom-right-radius: 4px;
+	border-bottom-left-radius: 4px;
+}
+
+.headerDiv .locale-switcher:hover .selecticve-locale-items,
+.headerDiv .locale-switcher:active .selecticve-locale-items {
+	display: inline-block;
 }
 
 .user_status img.user_provider {
@@ -660,12 +656,12 @@ select {
 */
 .link-map-button-on{
 float:left;
-background-image: asset_url('icons/lock.png');
+background-image: url("<%= asset_path 'icons/lock.png' %>");
 background-repeat:no-repeat;
 }
 .link-map-button-off{
 float:left;
-background-image:  asset_url('icons/lock_open.png');
+background-image:  url("<%= asset_path 'icons/lock_open.png' %>");
 background-repeat:no-repeat;
 }
 .maskresult {
@@ -674,7 +670,7 @@ font-weight: strong;
 
 .headerDiv {
 	position: relative;
-	background: #e2dedb asset_url('header_bg.jpg') 0 -30px scroll; 
+	background: #e2dedb url("<%= asset_path 'header_bg.jpg' %>") 0 -30px scroll;
 	padding: 2px 10px 0 10px;
 }
 
@@ -919,8 +915,6 @@ clear: both;
     overflow: hidden;   /* prevent IE expanding the container */
 
 }
-#container {
-}
 
 #left-col {
 	float: left;
@@ -941,14 +935,7 @@ clear: both;
 padding: 10px;
 }
 
-#whats_this_all_about
-{
- 
 
-}
-
-#video_tutorial {
-}
 #map_list
 {
   clear:right;
@@ -1280,10 +1267,6 @@ font-weight: bold;
 }
 
 
-.layer_mapcount {
-/*  font-size:1.1em;
-  font-weight:bold;*/
-}
 .layer_visibility {
 font-size:smaller;
 font-style:italic;
@@ -1305,10 +1288,6 @@ font-style:italic;
 	font-size:larger;
 	font-weight:700;
         color: #010;
-}
-.maplist_title a, .layer_title a {
-}
-.maplist_title a:hover {
 }
 .continue_link {
 	margin: 1em;
@@ -1464,9 +1443,6 @@ table#gcp_table td {
 table#gcp_table th {
 text-align: left;
 }
-table#gcp_table tr {
-
-}
 table#gcp_table caption {
 text-align: left;
 font-weight: bold;
@@ -1479,32 +1455,14 @@ table#gcp_table input {
 	width:10em;
 }
 
-table#gcp_table {
-  input.red {
-    color: #ff6a51;
-  }
-  input.orange {
-    color: #ffd201;
-  }
+table#gcp_table input.red { color: #ff6a51; }
+table#gcp_table input.orange { color: #ffd201; }
+table#gcp_table input.green { color: #00e400; }
+table#gcp_table input.blue { color: #00aeff; }
 
-  input.green {
-    color: #00e400;
-  }
-  input.blue {
-    color: #00aeff; 
-  }
+table#gcp_table tr.gcp-table0 {
+  background: #EAEAD7 none repeat scroll 0;
 }
-
-table#gcp_table {
-  tr.gcp-table0
-  {
-    background:#EAEAD7 none repeat scroll 0;
-  }
-  tr.gcp-table1
-  {
-  }
-}
-
 
 #from_map,#to_map
 {
@@ -1576,7 +1534,7 @@ font-size: smaller;
 /* OPENLAYERS spechul stilz */
 
 .olPopupCloseBox {
-    background: asset_url("close.gif") no-repeat scroll 0% 0%;
+    background: url("<%= asset_path 'close.gif' %>") no-repeat scroll 0% 0%;
     margin-right: -3px;
     }
 
@@ -1637,83 +1595,83 @@ width: 140px !important;
 }
 
 .olControlEditingToolbar .olControlDrawFeaturePointItemActive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -128px -23px; 
 }
 .olControlEditingToolbar .olControlDrawFeaturePointItemInactive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -128px -0px; 
 }
 
 .olControlEditingToolbar2 .olControlDrawFeatureItemActive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -26px -23px; 
 }
 .olControlEditingToolbar2 .olControlDrawFeatureItemInactive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -26px -0px; 
 }
 .olControlEditingToolbar2 .olControlModifyFeatureItemActive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -153px -23px; 
 }
 .olControlEditingToolbar2 .olControlModifyFeatureItemInactive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -153px -0px; 
 }
 
 .olControlEditingToolbar .olControlNavigationItemActive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -103px -23px; 
 }
 .olControlEditingToolbar .olControlNavigationItemInactive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -103px -0px; 
 }
 .olControlEditingToolbar2 .olControlNavigationItemActive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -103px -23px; 
 }
 .olControlEditingToolbar2 .olControlNavigationItemInactive { 
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -103px -0px; 
 }
 
 .olControlEditingToolbar .olControlDragFeatureItemInactive {
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -1px 0px;
 }
 .olControlEditingToolbar .olControlDragFeatureItemActive {
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -1px -23px;
 
 }
 .olControlEditingToolbar2 .olControlDeleteFeatureItemInactive {
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -178px 0px;
 }
 .olControlEditingToolbar2 .olControlDeleteFeatureItemActive {
-  background-image: asset_url("editing_tool_bar_with_pin2.gif");
+  background-image: url("<%= asset_path 'editing_tool_bar_with_pin2.gif' %>");
   background-repeat: no-repeat;
   background-position: -178px -23px;
 
 }
 
 .olControlEditingToolbar .layerButtonItemInactive{
-  background-image: asset_url("add_layer_button.gif");
+  background-image: url("<%= asset_path 'add_layer_button.gif' %>");
   background-repeat: no-repeat;
   background-position: 0px 1px;
 }
@@ -1840,22 +1798,21 @@ div.span-12 input{
 
 div.layer-maps-col {
   width: 500px;
+}
 
-  input.layer-map-check {
-    width: 24px;
-  }
-  .maplist_title{
-    padding: 0px 2px 0px 2px;
+div.layer-maps-col input.layer-map-check {
+  width: 24px;
+}
 
-    font-size:smaller;
-  }
+div.layer-maps-col .maplist_title {
+  padding: 0 2px;
+  font-size: smaller;
+}
 
-  .map_description{
-    padding: 0px 2px 0px 2px;
-    margin-top: 0px;
-    font-size:smaller;
-  }
-
+div.layer-maps-col .map_description {
+  padding: 0 2px;
+  margin-top: 0;
+  font-size: smaller;
 }
 
 .small-gray {
@@ -1884,15 +1841,15 @@ div.layer-maps-col {
 
 .export-template {
   margin: 0.6em 0;
-
-  input[readonly] {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 60em;
-    margin: 0.3em 0;
-    font-family: monospace;
-  }
-
-  [role="status"] { margin-left: 0.5em; }
 }
+
+.export-template input[readonly] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 60em;
+  margin: 0.3em 0;
+  font-family: monospace;
+}
+
+.export-template [role="status"] { margin-left: 0.5em; }
