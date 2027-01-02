@@ -64,13 +64,16 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   end
 
   test 'map WMS, unwarped preview, and XYZ return the requested raster' do
-    get "/maps/wms/#{@map.id}", params: GET_MAP
+    headers = { 'Origin' => 'https://viewer.example.org' }
+    get "/maps/wms/#{@map.id}", params: GET_MAP, headers: headers
+    assert_equal '*', response.headers['Access-Control-Allow-Origin']
     assert_png_pixel(WEST, 64)
 
     get "/maps/wms/#{@map.id}", params: GET_MAP.merge('STATUS' => 'unwarped')
     assert_png_pixel(ORIGINAL, 64)
 
-    get "/maps/tile/#{@map.id}/8/127/127"
+    get "/maps/tile/#{@map.id}/8/127/127", headers: headers
+    assert_equal '*', response.headers['Access-Control-Allow-Origin']
     assert_png_pixel(WEST, 128)
 
     get "/maps/tile/#{@map.id}", params: { z: 8, x: 127, y: 127 }

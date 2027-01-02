@@ -3,6 +3,20 @@ require 'test_helper'
 class MapBrowsingTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
+  test 'the second page of public maps respects sort order and page size' do
+    %w[Birch Cedar Ash].each { |title| create(:basic_map, title: title, public: true) }
+    create(:basic_map, title: 'Acacia', public: false)
+
+    get maps_path(format: :json), params: { sort_key: 'title', sort_order: 'asc', page: 2, per_page: 2 }
+
+    assert_response :success
+    page = JSON.parse(response.body)
+    assert_equal ['Cedar'], page.fetch('items').pluck('title')
+    assert_equal 2, page.fetch('current_page')
+    assert_equal 2, page.fetch('total_pages')
+    assert_equal 3, page.fetch('total_entries')
+  end
+
   test 'tag RSS includes a parseable publication time for a tagged map' do
     map = create(:basic_map, public: true, tag_list: 'atlas')
     get tag_maps_path(format: :rss, id: 'atlas')
