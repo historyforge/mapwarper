@@ -12,6 +12,18 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     assert_equal map.created_at.to_i, Time.rfc2822(item.at_xpath('pubDate').text).to_i
   end
 
+  test 'activity pages link to feeds over HTTPS' do
+    https!
+    sign_in create(:admin)
+    map = create(:basic_map)
+    get activity_path
+    assert_response :success
+    assert_select 'a[href=?]', activity_url(format: :rss, protocol: 'https')
+    get map_activity_path(map)
+    assert_response :success
+    assert_select 'a[href=?]', map_activity_url(map, format: :rss, protocol: 'https')
+  end
+
   test 'authenticated map activity RSS includes the creation audit time' do
     sign_in create(:admin)
     map = create(:basic_map)

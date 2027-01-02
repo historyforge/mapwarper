@@ -67,9 +67,8 @@ class Import < ActiveRecord::Base
     map_data = CSV.read(metadata.path, headers: true, header_converters: :symbol, liberal_parsing: true)
     map_data.by_row!
     map_data.each do  | map_row |
-      uuid = map_row[:uuid]
-      if Map.exists?(unique_id: uuid)
-        map = Map.find_by_unique_id(uuid)
+      uuid = map_row[:uuid].presence
+      if uuid && (map = Map.find_by(unique_id: uuid))
         map.import_id = self.id
         log_info "Map already exists. Adding it to the import" + map.inspect
         map.save!

@@ -37,6 +37,8 @@ defaults: &defaults
   #gdal_path: "/home/fwtools/bin_safe/"
   gdal_path: ""
   gdal_memory_limit: ""
+  maptiler_key: ""
+  data_request_email: ""
   disabled_site: false
   hcaptcha_key: ""
   hcaptcha_secret: ""

@@ -79,7 +79,18 @@ function init() {
     to_map.addLayer(get_map_layer(layers_array[i]));
   }
 
-
+  if (maptilerKey) {
+    to_map.addLayer(new OpenLayers.Layer.XYZ(
+      'MapTiler Satellite',
+      'https://api.maptiler.com/tiles/satellite-v2/${z}/${x}/${y}.jpg?key=' + encodeURIComponent(maptilerKey),
+      {
+        sphericalMercator: true,
+        wrapDateLine: true,
+        visibility: false,
+        attribution: '<a href="https://www.maptiler.com/copyright/">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
+      }
+    ));
+  }
   satellite.setVisibility(false);
   to_map.addLayer(satellite);
 

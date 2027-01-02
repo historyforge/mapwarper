@@ -22,6 +22,7 @@
     var image_height = <%= @map.height %>;
     var wms_url = '<%= url_for :controller => 'maps', :action => 'wms', :id => @map  -%>';
     var empty_wms_url = '<%= url_for :controller => 'maps', :action => 'wms' -%>';
+    var maptilerKey = <%= raw json_escape(APP_CONFIG["maptiler_key"].presence.to_json) %>;
     var map_has_bounds = false;
     var layer_baseurl = '<%= url_for(wms_layer_base_path) %>';
     var layers_array = [<%=@other_layers.join(",")-%>];
