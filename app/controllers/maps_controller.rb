@@ -717,7 +717,7 @@ class MapsController < ApplicationController
     end
 
     cache_key = "wms/#{@map.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
-    data, content_type = Rails.cache.fetch(cache_key) do
+    data, content_type = Rails.cache.fetch(cache_key, mapwarper_route: render_cache_route) do
       generate_wms_image(wms_parameters, unwarped: unwarped)
     end
     expires_now

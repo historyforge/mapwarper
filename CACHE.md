@@ -50,7 +50,7 @@ timing and concurrency comparable. Start each trial with empty caches,
 then repeat without restarting.
 
 - Compare p95 response time and renderer CPU for WMS and XYZ separately.
-  If instrumented, count Rails cache hits and misses by route. An HTTP 200
+  Use the [optional metrics](#measure-cache-reuse) to count hits and misses by route. An HTTP 200
   alone tells you nothing about reuse. Separate automated and human traffic
   where possible.
 - Watch peak memory, swap activity and worker restarts. With Compose,
@@ -101,6 +101,57 @@ and plan regular clearing before space runs out. Version changes alone
 will never reclaim the space. Stop all writers before clearing only the
 dedicated cache directory. Older installations used `tmp/cache/rails`.
 Neither choice reads that directory. Retire it only after old processes stop.
+
+## Measure cache reuse
+
+Set `MAPWARPER_CACHE_METRICS=true` in production and recreate the web service.
+Omit it or set it to `false` to turn reporting off. Other values prevent
+startup. HFMaps enables reporting in its deployment overlay. Changing this
+flag leaves the selected store and size alone, though restarting a worker
+empties its memory cache.
+
+Each Rails process starts reporting on its first instrumented fetch or
+memory prune. Every five minutes it logs one `render_cache_metrics` JSON
+summary at info level, including idle periods. The counters reset after
+each interval. A restart loses the unfinished interval. No request URLs,
+cache keys or client identifiers appear in these summaries.
+
+On HFMaps, inspect recent reports with the installed wrapper. For standard
+Compose, substitute `docker compose` for `mapwarper-compose`.
+
+```sh
+mapwarper-compose logs --since 24h --no-color web | grep 'render_cache_metrics '
+```
+
+- `since` is the UTC start of the interval and `pid` identifies the process.
+  Sum counts across workers and intervals before computing a percentage.
+- `routes.wms` and `routes.xyz` count map and mosaic image fetches. A tile
+  with just a numeric `monitor` query parameter goes into `routes.probe`
+  so the deliberately uncached Icinga check cannot skew either hit rate.
+  Probe entries still consume cache space. News, requests rejected before
+  lookup and requests served entirely by browsers are outside these counts.
+- Calculate **hit rate** as `100 × hits / (hits + misses)`. A miss here
+  means the render block completed successfully. Failed attempts appear
+  separately in `render_errors`. With no successful fetches there is no rate.
+  Divide total `render_ms` by total misses for mean generation time when
+  misses occurred. This includes the renderer round trip.
+- `prunes` counts MemoryStore pruning passes across the process, including
+  pressure from other keys. `max_before_prune_bytes` is the largest Rails
+  size estimate at the start of a pass. Zero means no pass was observed.
+  Neither field measures current occupancy or individual evictions. FileStore
+  does not emit these pruning events.
+- Where Linux exposes cgroup v2 `memory.current`, `cgroup_bytes` samples
+  the whole cgroup at reporting time. Workers in one web container share
+  that measurement. Never sum their samples. Check peaks separately.
+
+For a first HFMaps baseline, collect a week at 128 MiB. Check log rotation
+and retain the summary lines separately if necessary. Compare representative
+busy windows, excluding warm-up after restarts. If the cache seldom prunes,
+try 64 MiB on rehearsal before allocating more. If it prunes often and
+repeat views still trigger expensive renders, compare 128 and 256 MiB on
+the same trace within the memory ceiling. Frequent pruning by itself can
+also mean many one-off requests. Keep the smallest size that meets your
+latency and renderer CPU goals.
 
 ## Why HFMaps switched
 

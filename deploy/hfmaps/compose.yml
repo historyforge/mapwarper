@@ -30,6 +30,7 @@ services:
       AIRBRAKE_ID: "1"
       AIRBRAKE_URL: https://errors.gorgesapps.us
       BASE_URL: maps.historyforge.net
+      MAPWARPER_CACHE_METRICS: "true"
     volumes:
       - *maps
       - type: bind

@@ -1,5 +1,6 @@
 require 'test_helper'
 require_relative '../lib/production_cache'
+require_relative '../lib/render_cache_metrics'
 
 class ProductionCacheTest < ActiveSupport::TestCase
   test 'defaults to a 128 MiB memory store' do
@@ -18,6 +19,22 @@ class ProductionCacheTest < ActiveSupport::TestCase
       ProductionCache.configuration({ 'MAPWARPER_CACHE_STORE' => 'file', 'MAPWARPER_CACHE_SIZE_MIB' => '64' })
     end
     assert_match(/MAPWARPER_CACHE_SIZE_MIB/, error.message)
+  end
+
+  test 'metrics record real memory store pruning and reset each interval' do
+    metrics = RenderCacheMetrics.new
+    starts = 0
+    subscription = metrics.subscribe { starts += 1 }
+    cache = ActiveSupport::Cache::MemoryStore.new(size: 1.megabyte)
+    3.times { |i| cache.write(i.to_s, 'x'.b * 400_000) }
+    report = metrics.snapshot
+    assert_equal 1, report[:prunes]
+    assert_operator report[:max_before_prune_bytes], :>=, 1_200_000
+    assert_equal 0, metrics.snapshot[:prunes]
+    cache.fetch('tile', mapwarper_route: :xyz) { 'data' }
+    assert_equal 1, starts
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription)
   end
 
   test 'evicts old entries when the configured budget is exceeded' do

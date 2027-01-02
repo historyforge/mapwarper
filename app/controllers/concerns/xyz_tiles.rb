@@ -21,6 +21,16 @@ module XyzTiles
 
   private
 
+  def render_cache_route
+    return :wms if action_name == 'wms'
+
+    if request.query_string.match?(/\Amonitor=[0-9]+\z/)
+      return :probe
+    end
+
+    :xyz
+  end
+
   # XYZ rows increase southward. WMS bounds run west, south, east, north.
   def xyz_bounds(x, y, width)
     half_world = Math::PI * 6_378_137

@@ -1,5 +1,6 @@
 require 'test_helper'
 require_relative '../../lib/production_cache'
+require_relative '../../lib/render_cache_metrics'
 require 'open3'
 require 'tempfile'
 require 'tmpdir'
@@ -266,6 +267,35 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   ensure
     ENV['MAPSCRIPT_SOCKET'] = previous_socket
+  end
+
+  test 'cache metrics separate successful renders, hits, failures and monitoring requests' do
+    metrics = RenderCacheMetrics.new
+    subscription = metrics.subscribe
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Rails.cache.fetch('mapwarper_news') { 'unrelated' }
+    tile = "/mosaics/tile/#{@layer.id}/8/128/127.png"
+    2.times do
+      get "/maps/wms/#{@map.id}", params: GET_MAP
+      assert_png_pixel(WEST, 64)
+      get tile
+      assert_response :success
+    end
+    get tile, params: { monitor: '123456' }
+    assert_response :success
+    without_renderer do
+      get "/maps/tile/#{@map.id}/8/127/127.png"
+      assert_response :service_unavailable
+    end
+
+    routes = metrics.snapshot.fetch(:routes)
+    assert_equal [1, 1, 0], routes[:wms].values_at(:hits, :misses, :render_errors)
+    assert_operator routes[:wms][:render_ms], :>, 0
+    assert_equal [1, 1, 1], routes[:xyz].values_at(:hits, :misses, :render_errors)
+    assert_equal [0, 1, 0], routes[:probe].values_at(:hits, :misses, :render_errors)
+    assert_equal 0, metrics.snapshot[:routes][:wms][:hits]
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription)
   end
 
   test 'a second file store can serve a cached mosaic without the renderer' do
