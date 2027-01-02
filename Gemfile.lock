@@ -93,9 +93,13 @@ GEM
     airbrake-ruby (6.3.0)
       base64
       logger
+    anonymous_loader (0.1.7)
+      version_gem (~> 1.1, >= 1.1.19)
     audited (5.8.0)
       activerecord (>= 5.2, < 8.2)
       activesupport (>= 5.2, < 8.2)
+    auth-sanitizer (0.2.7)
+      version_gem (~> 1.1, >= 1.1.18)
     base64 (0.3.0)
     bcrypt (3.1.22)
     bigdecimal (4.1.4)
@@ -112,6 +116,7 @@ GEM
       xpath (~> 3.2)
     case_transform (0.2)
       activesupport
+    cgi (0.5.2)
     climate_control (1.2.0)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
@@ -135,22 +140,25 @@ GEM
     erb (6.1.0)
     erubi (1.13.1)
     excon (1.26.0)
-    execjs (2.7.0)
+    execjs (2.10.2)
+      json (>= 2)
     factory_bot (6.7.0)
       activesupport (>= 7.0.0)
     factory_bot_rails (6.5.1)
       factory_bot (~> 6.5)
       railties (>= 6.1.0)
-    faraday (1.3.0)
-      faraday-net_http (~> 1.0)
-      multipart-post (>= 1.2, < 3)
-      ruby2_keywords
-    faraday-net_http (1.0.1)
+    faraday (2.17.0)
+      faraday-net_http (>= 2.0, < 3.6)
+      json
+      logger
+    faraday-net_http (3.5.0)
+      net-http (~> 0.5)
     georuby (2.5.2)
     globalid (1.5.0)
       activesupport (>= 6.1)
     hashdiff (1.0.1)
-    hashie (4.1.0)
+    hashie (6.1.0)
+      logger
     hcaptcha (7.1.0)
       json
     i18n (1.15.2)
@@ -171,9 +179,10 @@ GEM
     jquery-ui-rails (3.0.1)
       jquery-rails
       railties (>= 3.1.0)
-    json (2.21.2)
+    json (3.3.2)
     jsonapi-renderer (0.2.2)
-    jwt (2.2.2)
+    jwt (2.10.4)
+      base64
     kt-paperclip (8.0.1)
       activemodel (>= 4.2.0)
       activesupport (>= 4.2.0)
@@ -206,9 +215,11 @@ GEM
       drb (~> 2.0)
       prism (>= 1.5, < 3)
     mocha (4.0.0)
-    multi_json (1.15.0)
-    multi_xml (0.6.0)
-    multipart-post (2.1.1)
+    multi_xml (0.9.1)
+      bigdecimal (>= 3.1, < 5)
+    net-http (0.11.1)
+      net-protocol (>= 0.3.0)
+      uri (>= 0.11.1)
     net-imap (0.7.0)
       date
       net-protocol
@@ -224,37 +235,57 @@ GEM
       racc (~> 1.4)
     non-stupid-digest-assets (1.0.11)
       sprockets (>= 2.0)
-    oauth (0.5.5)
-    oauth2 (1.4.4)
-      faraday (>= 0.8, < 2.0)
-      jwt (>= 1.0, < 3.0)
-      multi_json (~> 1.3)
+    oauth (1.1.9)
+      anonymous_loader (~> 0.1, >= 0.1.5)
+      auth-sanitizer (~> 0.2, >= 0.2.5)
+      base64 (~> 0.1)
+      oauth-tty (~> 1.0, >= 1.0.13)
+      snaky_hash (~> 2.0, >= 2.0.9)
+      version_gem (~> 1.1, >= 1.1.17)
+    oauth-tty (1.0.13)
+      anonymous_loader (~> 0.1, >= 0.1.3)
+      auth-sanitizer (~> 0.2, >= 0.2.3)
+      version_gem (~> 1.1, >= 1.1.14)
+    oauth2 (2.1.0)
+      anonymous_loader (~> 0.1, >= 0.1.5)
+      auth-sanitizer (~> 0.2, >= 0.2.5)
+      faraday (>= 0.17.3, < 4.0)
+      jwt (>= 1.0, < 4.0)
+      logger (~> 1.2)
       multi_xml (~> 0.5)
-      rack (>= 1.2, < 3)
-    omniauth (1.9.1)
-      hashie (>= 3.4.6)
-      rack (>= 1.6.2, < 3)
-    omniauth-facebook (8.0.0)
-      omniauth-oauth2 (~> 1.2)
-    omniauth-github (1.4.0)
-      omniauth (~> 1.5)
-      omniauth-oauth2 (>= 1.4.0, < 2.0)
+      rack (>= 1.2, < 4)
+      snaky_hash (~> 2.0, >= 2.0.9)
+      version_gem (~> 1.1, >= 1.1.17)
+    omniauth (2.4.3)
+      hashie (>= 3.5.2)
+      logger
+      rack (>= 2.2.8)
+      rack-protection (>= 2.2.0)
+    omniauth-facebook (11.0.0)
+      bigdecimal
+      omniauth-oauth2 (>= 1.2, < 3)
+    omniauth-github (2.0.1)
+      omniauth (~> 2.0)
+      omniauth-oauth2 (~> 1.8)
     omniauth-mediawiki (0.0.4)
       jwt (~> 2.0)
       omniauth-oauth (~> 1.0)
-    omniauth-oauth (1.2.0)
+    omniauth-oauth (1.3.0)
+      cgi
       oauth
-      omniauth (>= 1.0, < 3)
-    omniauth-oauth2 (1.7.1)
-      oauth2 (~> 1.4)
-      omniauth (>= 1.9, < 3)
+      omniauth (~> 2.3, >= 2.3.1)
+      rack (>= 1.6.2, < 4)
+    omniauth-oauth2 (1.10.2)
+      oauth2 (>= 2.0.26, < 3)
+      omniauth (~> 2.3, >= 2.3.1)
     omniauth-osm (0.3.2)
       omniauth-oauth (~> 1.0)
-    omniauth-rails_csrf_protection (0.1.2)
+    omniauth-rails_csrf_protection (2.0.1)
       actionpack (>= 4.2)
-      omniauth (>= 1.3.1)
-    omniauth-twitter (1.4.0)
-      omniauth-oauth (~> 1.1)
+      omniauth (~> 2.0)
+    omniauth-twitter (1.5.0)
+      cgi
+      omniauth-oauth (~> 1.2)
       rack
     orm_adapter (0.5.0)
     pg (1.7.1)
@@ -269,16 +300,21 @@ GEM
     puma (8.2.1)
       nio4r (~> 2.0)
     racc (1.8.1)
-    rack (2.2.26)
-    rack-cors (2.0.2)
-      rack (>= 2.0.0)
-    rack-session (1.0.2)
-      rack (< 3)
+    rack (3.2.9)
+    rack-cors (3.0.0)
+      logger
+      rack (>= 3.0.14)
+    rack-protection (4.2.2)
+      base64 (>= 0.1.0)
+      logger (>= 1.6.0)
+      rack (>= 3.0.0, < 4)
+    rack-session (2.1.2)
+      base64 (>= 0.1.0)
+      rack (>= 3.0.0)
     rack-test (2.3.0)
       rack (>= 1.3)
-    rackup (1.0.1)
-      rack (< 3)
-      webrick
+    rackup (2.3.1)
+      rack (>= 3)
     rails (8.1.4.1)
       actioncable (= 8.1.4.1)
       actionmailbox (= 8.1.4.1)
@@ -334,7 +370,6 @@ GEM
     rgeo-activerecord (8.1.0)
       activerecord (>= 8.1, < 8.2)
       rgeo (>= 3.0)
-    ruby2_keywords (0.0.4)
     rubyzip (2.4.1)
     securerandom (0.4.1)
     selenium-webdriver (4.55.0)
@@ -342,11 +377,14 @@ GEM
       logger (~> 1.4)
       rubyzip (>= 1.2.2, < 4.0)
       websocket (~> 1.0)
+    snaky_hash (2.0.11)
+      hashie (>= 0.1.0, < 7)
+      version_gem (~> 1.1, >= 1.1.18)
     spawnling (2.1.6)
-    sprockets (3.7.5)
-      base64
-      concurrent-ruby (~> 1.0)
-      rack (> 1, < 3)
+    sprockets (4.4.1)
+      concurrent-ruby (~> 1.1)
+      logger
+      rack (>= 2.2.4, < 4)
     sprockets-rails (3.5.2)
       actionpack (>= 6.1)
       activesupport (>= 6.1)
@@ -362,6 +400,7 @@ GEM
       execjs (>= 0.3.0, < 3)
     uri (1.1.4)
     useragent (0.16.11)
+    version_gem (1.1.19)
     warden (1.2.9)
       rack (>= 2.0.9)
     web-console (4.3.0)
@@ -373,7 +412,6 @@ GEM
       crack (>= 0.4.6)
       diff-lcs (>= 1.3, < 3)
       hashdiff (>= 0.4.0, < 3)
-    webrick (1.9.2)
     websocket (1.2.11)
     websocket-driver (0.9.2)
       base64
@@ -405,13 +443,13 @@ DEPENDENCIES
   jbuilder
   jquery-rails
   jquery-ui-rails (= 3.0.1)
-  json (~> 2.0)
+  json
   kt-paperclip
   letter_opener
   matrix
   mocha
   non-stupid-digest-assets
-  omniauth (~> 1)
+  omniauth (~> 2.0)
   omniauth-facebook
   omniauth-github
   omniauth-mediawiki
@@ -421,6 +459,7 @@ DEPENDENCIES
   pg
   pg_search
   puma
+  rack (~> 3.0)
   rack-cors
   rails (~> 8.1.4)
   rails-i18n
@@ -428,6 +467,7 @@ DEPENDENCIES
   rexml
   selenium-webdriver
   spawnling
+  sprockets (~> 4.0)
   sprockets-rails
   uglifier
   web-console

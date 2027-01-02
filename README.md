@@ -151,6 +151,15 @@ To change these settings with Compose, edit the existing `production` section in
 `docker compose up -d --build --wait web`. The image includes this file as
 `config/application.yml`. HistoryForge mounts its own copy at runtime.
 
+### OAuth sign-in
+
+If you supply provider credentials and a custom sign-in page, set `BASE_URL`
+to the public hostname with an optional port, such as `maps.example.org`.
+OmniAuth checks the request host against that hostname. With OmniAuth 2,
+start sign-in with a form that posts to `/u/auth/<provider>` and includes
+the Rails authenticity token. Replace any older GET links. The provider
+callback remains at `/u/auth/<provider>/callback`.
+
 ## Running the Rails tests
 
 ### Docker Compose

@@ -156,7 +156,7 @@ Rails.application.routes.draw do
    
   namespace :api, constraints: ->(_request) { Features.api? } do
     namespace :v1 do
-      get '/' =>  'api#index'
+      get '/' => 'documentation#index'
       constraints defaults: {format: "json"} do
         resources :maps, :except => [:new] do
           member do

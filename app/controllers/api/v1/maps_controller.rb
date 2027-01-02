@@ -127,7 +127,7 @@ class Api::V1::MapsController < Api::V1::ApiController
   end
   
   def status
-    render plain: @map.status
+    render plain: @map.status.to_s
   end
   
   #params: page, per_page, query, field, sort_key, sort_order, field, show_warped, bbox, operation

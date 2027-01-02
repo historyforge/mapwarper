@@ -1,3 +1,8 @@
+# BASE_URL is the public host, optionally including a port.
+if ENV['BASE_URL'].present?
+  OmniAuth.config.allowed_hosts = [URI.parse("https://#{ENV.fetch('BASE_URL')}").host]
+end
+
 # Use this hook to configure devise mailer, warden hooks and so forth.
 # Many of these configuration options can be set straight in your model.
 Devise.setup do |config|

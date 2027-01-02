@@ -1,6 +1,7 @@
 source 'https://rubygems.org'
 
 gem 'rails', '~> 8.1.4'
+gem 'rack', '~> 3.0'
 gem 'puma'
 gem 'dotenv'
 gem 'rails-i18n'
@@ -15,7 +16,7 @@ gem 'will_paginate'
 gem 'devise'
 gem 'devise-encryptable'
 gem 'hcaptcha'
-gem 'omniauth', '~>1'
+gem 'omniauth', '~> 2.0'
 gem 'omniauth-twitter'
 gem 'omniauth-osm'
 gem 'omniauth-github'
@@ -23,6 +24,7 @@ gem 'omniauth-mediawiki'
 gem 'omniauth-facebook'
 gem 'omniauth-rails_csrf_protection'
 
+gem 'sprockets', '~> 4.0'
 gem 'sprockets-rails'
 gem 'uglifier'
 gem 'jquery-rails'
@@ -41,7 +43,7 @@ gem 'matrix', require: false
 gem 'excon'
 gem 'csv'
 gem 'rexml'
-gem 'json', '~> 2.0', require: false
+gem 'json', require: false
 
 group :production do
   gem 'airbrake'
