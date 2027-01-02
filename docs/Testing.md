@@ -51,7 +51,7 @@ misses.
 curl --fail --unix-socket tmp/mapscript.sock http://localhost/health
 ```
 
-Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
+Use a local test database with PostGIS and have GDAL 3.6 or newer and `file`
 available on `PATH`. Load the schema into the test database, then run both suites:
 
 ```sh

@@ -46,7 +46,7 @@ class SourceUploadTest < ActionDispatch::IntegrationTest
     map = Map.find(response.parsed_body.dig('data', 'id'))
     assert_equal :available, map.status
     assert_equal [100, 70], [map.width, map.height]
-    assert File.file?(map.upload.path(:thumb))
+    assert_thumbnail(map, [100, 70])
     refute File.exist?(map.upload.path)
     data, error, status = Open3.capture3('gdalinfo', '-json', '-checksum', map.unwarped_filename)
     assert status.success?, error
@@ -98,11 +98,23 @@ class SourceUploadTest < ActionDispatch::IntegrationTest
     Dir.mktmpdir do |dir|
       %w[gray palette].each do |kind|
         path = File.join(dir, "#{kind}.png")
-        color = kind == 'gray' ? 'gray(40%)' : '#285078'
-        type = kind == 'gray' ? '0' : '3'
-        system('convert', '-size', '63x41', "xc:#{color}", '-define', "png:color-type=#{type}", path, exception: true)
+        if kind == 'gray'
+          system('gdal_create', '-of', 'PNG', '-outsize', '63', '41', '-bands', '1', '-burn', '102', path, exception: true)
+        else
+          vrt = File.join(dir, 'palette.vrt')
+          File.write(vrt, <<~XML)
+            <VRTDataset rasterXSize="63" rasterYSize="41">
+              <VRTRasterBand dataType="Byte" band="1">
+                <ColorInterp>Palette</ColorInterp>
+                <ColorTable><Entry c1="40" c2="80" c3="120" c4="255"/></ColorTable>
+              </VRTRasterBand>
+            </VRTDataset>
+          XML
+          system('gdal_translate', '-q', '-of', 'PNG', vrt, path, exception: true)
+        end
         map = File.open(path, 'rb') { |file| Map.create!(title: kind, upload: file) }
         assert_equal :available, map.reload.status
+        assert_thumbnail(map, [63, 41])
         pixel, error, status = Open3.capture3('gdallocationinfo', '-valonly', map.unwarped_filename, '30', '20')
         assert status.success?, error
         assert_equal(kind == 'gray' ? [102, 102, 102] : [40, 80, 120], pixel.lines.map(&:to_i))
@@ -110,16 +122,86 @@ class SourceUploadTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'a rolled back create removes the generated TIFF' do
-    path = nil
+  test 'the thumbnail matches the 100 by 70 overview of a landscape scan' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'landscape.gif')
+      system('gdal_translate', '-q', '-of', 'GIF', '-b', '1', '-outsize', '800', '560',
+             Rails.root.join('test/fixtures/data/100x70map.png').to_s, path, exception: true)
+      map = File.open(path, 'rb') { |file| Map.create!(title: 'Landscape', upload: file) }
+      thumbnail = assert_thumbnail(map, [100, 70])
+      output, error, status = Open3.capture3('gdalinfo', '-json', '-checksum', map.unwarped_filename)
+      assert status.success?, error
+      checksums = JSON.parse(output).fetch('bands').map do |band|
+        band.fetch('overviews').find { |level| level.fetch('size') == [100, 70] }.fetch('checksum')
+      end
+      assert_equal checksums, thumbnail.fetch('bands').pluck('checksum')
+    end
+  end
+
+  test 'an upload uses the normalized RGB raster for the scaled PNG' do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'portrait.tif')
+      system('gdal_create', '-of', 'GTiff', '-outsize', '501', '1000', '-ot', 'UInt16',
+             '-bands', '4', '-burn', '12000 24000 36000 0', path, exception: true)
+      map = File.open(path, 'rb') { |file| Map.create!(title: 'Portrait', upload: file) }
+      assert_equal "/uploads/#{map.id}/thumb/portrait.png", map.upload.url(:thumb).split('?').first
+      assert_thumbnail(map, [50, 100])
+      pixel, error, status = Open3.capture3('gdallocationinfo', '-valonly', map.upload.path(:thumb), '25', '50')
+      assert status.success?, error
+      assert_equal [12000, 24000, 36000], pixel.lines.map(&:to_i)
+    end
+  end
+
+  test 'a rolled back create removes the source, original and thumbnail' do
+    paths = nil
     Map.transaction(requires_new: true) do
       map = Map.create!(title: 'Rolled back', **encoded_scan)
-      path = map.unwarped_filename
-      assert File.file?(path)
+      paths = [map.unwarped_filename, map.upload.path, map.upload.path(:thumb)]
+      paths.each { |path| assert File.file?(path), path }
       raise ActiveRecord::Rollback
     end
-    refute File.exist?(path)
+    paths.each { |path| refute File.exist?(path), path }
     refute Map.exists?(title: 'Rolled back')
+  end
+
+  test 'a thumbnail failure retains the original and removes the verified source' do
+    Dir.mktmpdir do |dir|
+      with_source_directory(dir) do
+        # A TIFF input still normalizes successfully when the PNG driver is unavailable.
+        previous = ENV['GDAL_SKIP']
+        ENV['GDAL_SKIP'] = 'PNG'
+        @bytes = File.binread(Rails.root.join('test/fixtures/data/100x70map.png.tif'))
+        assert_no_difference 'Map.count' do
+          create_via_api(upload: "data:image/tiff;base64,#{Base64.strict_encode64(@bytes)}", upload_file_name: 'scan.tif')
+        end
+        assert_response :unprocessable_entity
+        assert_empty Dir.children(dir)
+        assert_recovered
+      ensure
+        ENV['GDAL_SKIP'] = previous
+      end
+    end
+  end
+
+  test 'a failed conversion with a supplied ID cannot remove a stored thumbnail' do
+    existing = Map.create!(title: 'Existing', **encoded_scan)
+    path = existing.upload.path(:thumb)
+    original = File.binread(path)
+    Dir.mktmpdir do |dir|
+      tiff = File.join(dir, 'scan.tif')
+      FileUtils.cp(Rails.root.join('test/fixtures/data/100x70map.png.tif'), tiff)
+      previous = ENV['GDAL_SKIP']
+      ENV['GDAL_SKIP'] = 'PNG'
+      File.open(tiff, 'rb') do |file|
+        candidate = Map.new(id: existing.id, title: 'Candidate', upload: file)
+        assert_equal path, candidate.upload.path(:thumb)
+        assert_raises(ActiveRecord::RecordInvalid) { candidate.save! }
+        assert candidate.errors.of_kind?(:upload, :conversion_failed)
+      end
+      assert_equal original, File.binread(path)
+    ensure
+      ENV['GDAL_SKIP'] = previous
+    end
   end
 
   test 'a failed overview command preserves the upload and publishes nothing' do
@@ -171,6 +253,18 @@ class SourceUploadTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def assert_thumbnail(map, size)
+    path = map.upload.path(:thumb)
+    output, error, status = Open3.capture3('gdalinfo', '-json', '-checksum', path)
+    assert status.success?, error
+    info = JSON.parse(output)
+    assert_equal 'PNG', info.fetch('driverShortName')
+    assert_equal size, info.fetch('size')
+    assert_equal %w[Red Green Blue], info.fetch('bands').pluck('colorInterpretation')
+    info.fetch('bands').each { |band| assert_operator band.fetch('checksum'), :>=, 0 }
+    info
+  end
 
   def create_via_api(attrs)
     post '/api/v1/maps.json', as: :json,

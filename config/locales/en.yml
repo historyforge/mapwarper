@@ -32,7 +32,7 @@ en:
           error_url: is invalid or inaccessible
           cannot_replace: cannot be replaced by updating a map
           conflicting_upload: cannot be combined with a file upload
-          conversion_failed: could not be converted to a verified source TIFF
+          conversion_failed: could not be converted to a verified source TIFF and PNG thumbnail
           filename_not_unique: is already being used
         my_map:
           attributes:

@@ -1,8 +1,8 @@
-require 'open3'
 require 'tmpdir'
 
 class SourceTiff
-  class Error < StandardError; end
+  include UploadRaster
+
   OVERVIEWS = %w[2 4 8 16 32 64].freeze
 
   def initialize(source)
@@ -25,18 +25,6 @@ class SourceTiff
   end
 
   private
-
-  def run(tool, *args)
-    output, error, status = Open3.capture3("#{GDAL_PATH}#{tool}", *args)
-    raise Error, "#{tool} failed (#{status}): #{error} #{output}" unless status.success?
-
-    Rails.logger.warn(error) if error.present?
-    output
-  end
-
-  def inspect_raster(path, *options)
-    JSON.parse(run('gdalinfo', '-json', '-nomd', '-noct', *options, path))
-  end
 
   def output_size(width, height)
     largest = [width, height].max

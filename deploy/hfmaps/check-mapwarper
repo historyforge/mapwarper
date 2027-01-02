@@ -34,11 +34,24 @@ case "$1" in
     grep -Eq '^proxy running *$' <<< "$states"
     # Rails includes the query parameters in the WMS cache key.
     url="https://maps.historyforge.net/mosaics/tile/374/14/4826/6031.png?monitor=$(date +%s%N)"
-    image=$(curl -fsS --max-time 15 --resolve maps.historyforge.net:443:127.0.0.1 "$url" |
-      "$compose" exec -T web identify -format '%m %wx%h %k' png:-)
-    echo "$image"
-    [[ $image =~ ^PNG\ 256x256\ ([0-9]+)$ ]]
-    (( BASH_REMATCH[1] > 1 ))
+    # Keep the probe on the host so it also works with the previous web image.
+    curl -fsS --max-time 15 --resolve maps.historyforge.net:443:127.0.0.1 "$url" |
+      "$compose" exec -T web python3 -c '
+import sys
+from osgeo import gdal
+
+gdal.UseExceptions()
+gdal.FileFromMemBuffer("/vsimem/tile", sys.stdin.buffer.read())
+tile = gdal.OpenEx("/vsimem/tile", gdal.OF_RASTER, allowed_drivers=["PNG"])
+if (tile.RasterXSize, tile.RasterYSize) != (256, 256):
+    sys.exit("Unexpected tile dimensions")
+if tile.GetRasterBand(1).GetColorTable():
+    tile = gdal.Translate("", tile, format="MEM", rgbExpand="rgba")
+bands = [tile.GetRasterBand(i).ReadAsArray() for i in range(1, tile.RasterCount + 1)]
+if all(band.min() == band.max() for band in bands):
+    sys.exit("Uniform tile")
+print("PNG 256x256 with multiple colors")
+'
     ;;
   *) echo "Expected backup or render" >&2; exit 2 ;;
 esac

@@ -30,7 +30,7 @@ ENV BUNDLE_WITHOUT=development:production
 RUN bundle install --jobs 3
 
 FROM base AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin imagemagick file nodejs libpq5 curl \
+RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin file nodejs libpq5 curl \
     && rm -rf /var/lib/apt/lists/*
 COPY docker/application.yml docker/database.yml config/
 RUN useradd --uid 10001 --user-group --create-home mapwarper \

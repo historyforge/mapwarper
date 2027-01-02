@@ -205,7 +205,7 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
   test 'JPEG comments containing non-UTF-8 bytes do not prevent RGB import' do
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'scan.jpg')
-      system('convert', Rails.root.join('test/fixtures/data/100x70map.png').to_s, path, exception: true)
+      system('gdal_translate', '-q', '-of', 'JPEG', Rails.root.join('test/fixtures/data/100x70map.png').to_s, path, exception: true)
       jpeg = File.binread(path)
       # Insert a Latin-1 JPEG comment immediately after the start-of-image marker.
       jpeg.insert(2, "\xFF\xFE\x00\x06caf\xE9".b)

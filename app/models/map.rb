@@ -14,10 +14,14 @@ class Map < ActiveRecord::Base
   has_many :users, :through => :my_maps
   belongs_to :owner, :class_name => "User"
   
-  has_attached_file :upload, :styles => {:thumb => ["100x100>", :png]} ,
+  has_attached_file :upload, :styles => { thumb: { format: :png } },
     :url => '/:attachment/:id/:style/:basename.:extension',
     :default_url => "missing.png",
     :restricted_characters => /[&$+,\/:;=?@<>\[\]\{\}\)\(\'\"\|\\\^~%# ]/
+  # Paperclip owns the style URL and storage. Its assignment-time processor
+  # runs before the normalized TIFF and its overviews exist.
+  before_upload_post_process { false }
+
   validates_attachment_size(:upload, :less_than => MAX_ATTACHMENT_SIZE) if defined?(MAX_ATTACHMENT_SIZE)
   #attr_protected :upload_file_name, :upload_content_type, :upload_size
   validates_attachment_content_type :upload, :content_type => ["image/jpg", "image/jpeg","image/pjpeg", "image/png","image/x-png", "image/gif", "image/tiff"]
@@ -59,7 +63,7 @@ class Map < ActiveRecord::Base
   before_validation :download_remote_image, on: :create, if: -> { upload_url.present? }
   before_create :setup_image, if: -> { upload.queued_for_write.key?(:original) }
   after_create_commit :remove_converted_upload
-  after_rollback :remove_uncommitted_source, on: :create
+  after_rollback :remove_uncommitted_upload, on: :create
   after_create :update_user_counts
   # Capture membership before dependent destruction removes the join rows.
   before_destroy(prepend: true) { @affected_layer_ids = layers.ids }
@@ -135,9 +139,14 @@ class Map < ActiveRecord::Base
     destination = File.join(maps_dir, name)
     self.width, self.height = SourceTiff.new(source).install(destination)
     @installed_source = destination
+    MapThumbnail.new(destination, width, height).generate do |png|
+      upload.queued_for_write[:thumb] = Paperclip.io_adapters.for(png)
+    end
     self.filename = name
     self.status = :available
-  rescue SourceTiff::Error, SystemCallError, JSON::ParserError, KeyError => error
+  rescue UploadRaster::Error, SystemCallError, JSON::ParserError, KeyError => error
+    # A before_create failure can precede registration of rollback callbacks.
+    remove_uncommitted_upload
     directory = ENV.fetch('MAPWARPER_FAILED_UPLOADS') { Rails.root.join('storage', 'failed_uploads') }
     FileUtils.mkdir_p(directory, mode: 0o700)
     recovery = File.join(directory, name.delete_suffix('.tif') + '.original')
@@ -154,10 +163,14 @@ class Map < ActiveRecord::Base
     @installed_source = nil
   end
 
-  private def remove_uncommitted_source
+  private def remove_uncommitted_upload
     return unless @installed_source
 
     File.delete(@installed_source)
+    # Paperclip writes only after the insert, even when an ID was supplied.
+    if persisted?
+      [upload.path, upload.path(:thumb)].each { |path| File.delete(path) if File.exist?(path) }
+    end
     @installed_source = nil
   end
 
