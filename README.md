@@ -1,61 +1,48 @@
-# Map Warper
+# MapWarper
 
-Mapwarper is an open source map geo-rectification, warping and georeferencing application.
-It enables a user to upload an image, a scanned map or aerial photo for example, and by placing control points on a reference map and the image, to warp it, to stretch it to fit.
+MapWarper is an open source application for **geo-rectifying historical maps**.
+It lets you line up a scanned map with a modern basemap so you can compare
+the same place across time.
 
-![Map Warper screenshot of main interface](/app/assets/images/Screenshot_MapWarper.png?raw=true "Map Warper screenshot of main interface")
+The original [MapWarper](https://mapwarper.net) is open to the public.
+The modern version maintained in this repository runs at
+[HistoryForge Maps](https://maps.historyforge.net).
 
-The application can be seen in use at http://mapwarper.net for public use and in library setting at http://maps.nypl.org
+## How rectification works
 
-The application is a web based crowdsourced geospatial project that enables people and organisations to collaboratively publish images of maps online and digitize and extract vector information from them.
+1. Upload a scan and find the area it covers on the reference map.
+2. Mark the same landmarks on both maps. Each pair of matching locations
+   forms a control point. A street intersection that hasn’t moved is a good
+   place to start.
+3. If needed, trace the sheet’s edge to exclude margins. Rectify the map.
+   MapWarper uses the control points to stretch and align the scan with
+   the reference map.
 
-Users rectify, warp or stretch images of historical maps with a reference basemap, assigning locations on image and map that line up with each other. Often these historical maps were in big paper books, and so for the first time they can be stitched together and shown as a whole, in digital format.
+![MapWarper interface](app/assets/images/Screenshot_MapWarper.png)
 
-Users can crop around the maps, and join them together into mosaics (previously called layers).
+You can join adjacent sheets into a mosaic to see a whole atlas as one map.
+Download an individual rectified map as a GeoTIFF for use in a GIS. Display
+maps and mosaics in other applications using the Web Map Service (WMS)
+or XYZ tiles. See the
+[API documentation](README_API.md) for programmatic access.
 
-By georeferencing the images, they can be warped or georectified to match the locations in space, and used in GIS software and other services. One such use of these warped maps is an application that that helps people digitize, that is, trace over the maps to extract information from them. For example, buildings in 18th Century Manhattan, details changing land use, building type etc. This application is called the Digitizer.
+## Why MapScript runs in Python
 
-The application runs as a Ruby on Rails application using a number of open source geospatial libraries and technologies, including PostGIS, Mapserver, Geoserver, and GDAL tools.
+For years, MapWarper was stuck on Rails 4.2 because it relied on
+`ruby-mapscript`, the Ruby bindings for MapServer. Security vulnerabilities
+accumulated across the aging stack, and the transition to post-quantum
+cryptography made it increasingly important to keep the underlying security
+libraries up to date. Staying on that stack was no longer tenable.
 
-The resulting maps can be exported as a PNG, GeoTIFF, WMS, Tiles, and KML for use in many different applications.
+We moved WMS and tile rendering into a separate Python service that uses
+MapServer’s Python MapScript bindings. Docker Compose starts and manages
+the renderer alongside Rails. This let us upgrade to Rails 8.1 and Ruby 4.1
+while keeping the same public map URLs.
 
-Groups of maps can be made into "mosaics" that will stitch together the composite map images.
-
-## Features
-
-* Upload image by file or by URL
-* Find and search maps by geography
-* Adding control points to maps side by side
-* Crop maps
-* User commenting on maps
-* Align maps from similar
-* Create mosaics from groups of maps
-* Login via Github / Twitter / OpenStreetMap / Wikimedia Commons
-* OR signup with email and password
-* Export as GeoTiff, PNG, WMS, Tile, KML etc
-* Preview in Google Earth
-* User Groups
-* Map Favourites
-* Social media sharing
-* Bibliographic metatadata creation and export support
-* Multiple georectfication options
-* Keyboard shortcuts for map controls (save point etc)
-* Automagic placement of points based on transform
-* Import CSV of Control points to a map
-* Download CSV of control points
-* API
-  * JSON API Specifications
-* Admin tools include
-  * User statistics
-  * Activity monitoring
-  * User administration, disabling
-  * Roles management (editor, developer, admin etc)
-  * Batch Imports
-* Caching of WMS and Tile via Redis
-* i18n support
-  * English
-  * Dutch
-  * Japanese
+Rails still uses GDAL to rectify scans and build mosaic indexes. When a
+requested image is missing from the Rails cache, Rails asks the renderer
+for it over a private Unix socket. The renderer has read-only access to the
+same GeoTIFFs and mosaic indexes as Rails.
 
 ## Run locally with Docker Compose
 
@@ -112,47 +99,75 @@ uploads, indexes, import metadata and logs, retained failed uploads and Caddy st
 copied at build time. After code changes, rebuild, prepare the database and
 restart using the first-install sequence after `bin/compose-init`.
 
-The renderer reads the same TIFFs and mosaic indexes as Rails at identical
-paths on read-only mounts. A private socket connects them. Check a real WMS
-request after uploading and rectifying a map. The health probes alone only
+After uploading and rectifying a map, check a real WMS request. Health probes only
 check Rails boot, database access and the renderer's HTTP interface.
 
 For a public installation, the local proxy configuration and host settings
 must be replaced with the real domain, HTTP-to-HTTPS redirects and public
 certificate issuance. Do not expose the local stack to the Internet.
 
-See the [HFMaps private rehearsal runbook](deploy/hfmaps-next/README.md) for provisioning the separate droplet, mounting TIFF storage and testing the deployment over SSH.
+See the [HistoryForge production runbook](deploy/hfmaps/README.md) for
+site configuration and backups. The [rehearsal runbook](deploy/hfmaps-next/README.md)
+is for a separate test server. Its installer overwrites production settings.
 
-## Historical installation dependencies
+## Public signup, groups and comments
 
-Check out the Vagrant section lower down in the readme if you want to get started quickly. Also view the lib/vagrant/provision.sh file to see what needs to get installed.
+The [HistoryForge production configuration](deploy/hfmaps/application.yml)
+keeps groups enabled and disables public signup and comments.
 
-on Ubuntu 14.04 LTS
+```yaml
+production:
+  public_signup_enabled: false
+  groups_enabled: true
+  comments_enabled: false
+```
 
-```apt-get install -y ruby ruby-dev postgresql-9.3-postgis-2.1 postgresql-server-dev-all postgresql-contrib build-essential git-core libxml2-dev libxslt1-dev imagemagick libmapserver1 gdal-bin libgdal-dev bundler nodejs```
+* Set `public_signup_enabled` to `false` to hide registration and block new
+  accounts. Existing users can still sign in and recover passwords.
+  First-time OAuth callbacks return HTTP 403.
+* Set `groups_enabled` to `false` to hide groups and disable group and
+  membership routes.
+* Set `comments_enabled` to `false` to hide comments on maps and mosaics
+  and disable submission and moderation.
 
-Due to a bug with the gdal gem, you _may_ need to disable a few flags from your ruby rbconfig.rb see https://github.com/zhm/gdal-ruby/issues/4 for more information
+Disabled pages and write routes return HTTP 404. Existing data is preserved.
+Use unquoted YAML booleans. Each setting defaults to `true` if omitted.
 
-Then install the gem files using bundler
+To change these settings with Compose, edit the existing `production` section in
+[docker/application.yml](docker/application.yml), then run
+`docker compose up -d --build --wait web`. The image includes this file as
+`config/application.yml`. HistoryForge mounts its own copy at runtime.
 
-```bundle install```
+## Running the Rails tests
 
-### Ubuntu 16.04 LTS
+### Docker Compose
 
-Mapwarper should work on Ubuntu 16.04 - however there are issues with the Ubuntu package of GDAL and potentially with Mapserver (if not using package Ruby, e.g. RVM)
+With the local secrets initialized, run these commands from the checkout.
+The test project has its own PostGIS database, renderer, socket and volumes.
+Its default command reloads the test schema and runs the regular and system
+suites. Keep the project name separate from the running application.
 
-GDAL needs to be compiled from source to ensure the gdal_rasterize bug is fixed. It should be installed locally and can exist with the package maintainers version. Then point to this newly compiled path in the application.yml file.
+```sh
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml build db renderer test
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml run --rm test
+docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml down
+```
 
-See ubuntu16_installnotes for context on the legacy installation.
+Rebuild after changing application code. Tests are mounted read-only from the
+checkout. Capybara serves Rails inside the test container. Chromium runs as
+the unprivileged application user with its browser sandbox disabled because
+Docker Desktop blocks namespace creation. The test network is internal and
+the browser is for trusted local tests only. This suite does not exercise
+Caddy or production TLS.
 
-### WMS and tile rendering
+### Without Docker
 
 Install Python 3, Gunicorn, and MapServer's Python MapScript module in the same
 Python environment. On Debian, the packages are `gunicorn` and
 `python3-mapscript`. The renderer also needs read access to the GeoTIFFs and
 mosaic tile indexes that Rails uses.
 
-Start the renderer alongside Rails under a process supervisor:
+Start the renderer in a separate terminal:
 
 ```sh
 mkdir -p tmp
@@ -174,11 +189,24 @@ misses.
 
 ```sh
 curl --fail --unix-socket tmp/mapscript.sock http://localhost/health
-bundle exec ruby -Itest test/integration/map_rendering_test.rb
 ```
 
-Run the endpoint tests with the renderer running, a configured test database,
-and GDAL on PATH. GDAL is still required for rectification and tile indexes.
+Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
+available on `PATH`. Load the schema into the test database, then run both suites:
+
+```sh
+RAILS_ENV=test bundle exec rails db:schema:load
+bundle exec rails test
+bundle exec rails test:system
+```
+
+Install Chrome or Chromium and a matching ChromeDriver for the system suite.
+ChromeDriver must be on `PATH`. The browser suite covers CSV control-point
+import and placing points by clicking both map panes. It rectifies and publishes
+the map, checks its public tile, and adds the map to a mosaic. It then uses the
+mosaic's advertised WMS endpoint to request capabilities and render a raster
+without a login. For disposable Linux test containers that run Chrome as root,
+set `MAPWARPER_CHROME_NO_SANDBOX=1`.
 
 ## Production cache
 
@@ -262,136 +290,3 @@ Missing rectified TIFFs require investigation. The task reports failures
 with a nonzero exit and retains successful repairs. Repeat the full audit
 until it exits successfully with zero candidates. Mosaics without rectified
 sheets have no index or spatial bounds and return HTTP 204 for WMS and XYZ.
-
-## Running the Rails tests
-
-### Docker Compose
-
-With the local secrets initialized, run these commands from the checkout.
-The test project has its own PostGIS database, renderer, socket and volumes.
-Its default command reloads the test schema and runs the regular and system
-suites. Keep the project name separate from the running application.
-
-```sh
-docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml build db renderer test
-docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml run --rm test
-docker compose -p mapwarper-test -f docker-compose.yml -f docker-compose.test.yml down
-```
-
-Rebuild after changing application code. Tests are mounted read-only from the
-checkout. Capybara serves Rails inside the test container. Chromium runs as
-the unprivileged application user with its browser sandbox disabled because
-Docker Desktop blocks namespace creation. The test network is internal and
-the browser is for trusted local tests only. This suite does not exercise
-Caddy or production TLS.
-
-### Without Docker
-
-Use a local test database with PostGIS and have GDAL, ImageMagick, and `file`
-available on `PATH`. Start the renderer as described above before running the
-tests. Load the schema into the test database, then run both suites:
-
-```sh
-RAILS_ENV=test bundle exec rails db:schema:load
-bundle exec rails test
-bundle exec rails test:system
-```
-
-Install Chrome or Chromium and a matching ChromeDriver for the system suite.
-ChromeDriver must be on `PATH`. The browser suite covers CSV control-point
-import and placing points by clicking both map panes. It rectifies and publishes
-the map, checks its public tile, and adds the map to a mosaic. It then uses the
-mosaic's advertised WMS endpoint to request capabilities and render a raster
-without a login. For disposable Linux test containers that run Chrome as root,
-set `MAPWARPER_CHROME_NO_SANDBOX=1`.
-
-## Configuration
-
-Create and configure the following files
-
-* `config/secrets.yml`
-* `config/database.yml`
-* `config/application.yml`
-
-In addition have a look in `config/initializers/application_config.rb `for some other paths and variables, and `config/initializers/devise.rb `for devise and omniauth
-
-### Optional features
-
-Set any of these keys to `false` in the relevant environment in `config/application.yml` and restart Rails. Each defaults to `true` when omitted. Use unquoted YAML booleans.
-
-* `public_signup_enabled` controls the registration form and new account creation. Existing accounts can still sign in, including through OAuth, and use account settings and password recovery. First-time OAuth callbacks return HTTP 403 when signup is closed.
-* `groups_enabled` controls group and membership routes.
-* `comments_enabled` controls map and mosaic comment tabs, comment submission and moderation.
-
-Disabled pages and write routes return HTTP 404. Disabling a feature preserves its data.
-
-## Database creation
-
-Create a postgis database
-
-` psql mapwarper_development -c "create extension postgis;" `
-
-## Database initialization
-
-Creating a new user
-
-    user = User.new
-    user.login = "super"
-    user.email = "super@example.com"
-    user.password = "your_password"
-    user.password_confirmation = "your_password"
-    user.save
-    user.confirmed_at = Time.now
-    user.save
-
-    role = Role.find_by_name('super user')
-    user = User.find_by_login('super')
-
-    permission  = Permission.new
-    permission.role = role
-    permission.user = user
-    permission.save
-
-    role = Role.find_by_name('administrator')
-    permission = Permission.new
-    permission.role = role
-    permission.user = user
-    permission.save
-
-## WMS/Tile Caching
-
-To enable caching, install Redis and enable caching in the environment file. You may want to configure the redis.conf as appropriate to your server.
-For example turning off saving to disk and setting a memory value for LRU  "maxmemory 2000mb" "maxmemory-policy allkeys-lru" keeps the redis server having 2gig and expires keys based on a least used algorithm.
-
-
-## Development
-
-Via Vagrant - There is a vagrantfile you can use this uses a provision script in lib/vagrant. Type
-
-    vagrant up
-
-to get and install the virtual machine - this will also install the libraries and depencies and ruby gems for mapwarper into the virtual machine. See the file in lib/vagrant/provision.sh for more details about this process
-
-After that runs, type vagrant ssh to login and then you can
-
-    cd /srv/mapwarper
-    rails c
-
-Create a user in the console, as shown above and then exit
-
-    rails s -b 0.0.0.0 -p 3000
-
-to start the server, running on port 3000
-
-Note that there may be some hoops to jump through if you choose to use the ubuntu 16 vagrant option.
-
-##I18n Locales / Translations
-
-You might want to use LocaleApp to assist with translations.
-
-See the [mapwarper](http://www.localeapp.com/projects/public?search=mapwarper) project.
-
-
-## API
-
-See README_API.md for API details
