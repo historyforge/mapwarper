@@ -1,5 +1,67 @@
 # Choosing and sizing the production cache
 
+## Browser caching for map and mosaic images
+
+**Existing layer URLs keep working.** Keep the unversioned URL in GIS projects,
+HistoryForge layer records, KML and shared links. A browser can store a public
+WMS GetMap image or XYZ tile and send its ETag in `If-None-Match` on reuse.
+The server replies with `304 Not Modified` for an unchanged representation
+before consulting the Rails cache or Python renderer. This works after a
+cache eviction or process restart. The ETag distinguishes request parameters
+and edits within the same second.
+
+| Image request | HTTP behavior |
+|---|---|
+| Public, without `v` | `public, no-cache` requires revalidation before reuse |
+| Public, with the current `v` | `public, max-age=31536000, immutable` allows 365 days of reuse |
+| Unknown or stale `v` reaching the origin | Returns current imagery with `no-store` |
+| Private map, hidden mosaic or mosaic containing a private warped sheet | `no-store` |
+| Numeric monitoring probe, capabilities or MapServer XML error | `no-store` |
+
+The version is a cache key, not an archive identifier. A browser that already
+has a fresh immutable image can keep displaying it until expiration, even
+after a visibility change. Only publish material suitable for that retention.
+The headers do not impose access controls. Proxies must keep the full query
+string in their keys, including `v`, and respect origin cache directives.
+
+MapWarper uses versioned XYZ for signed-in and anonymous rectified previews,
+mosaic pages and mosaic overlays. The editing overlay and original scan use
+WMS. Successful rectification and cropping refresh loaded previews with
+server-issued versions. A new warp rebuilds the affected mosaic indexes.
+Adding or removing sheets also refreshes the corresponding mosaic revision.
+Metadata edits can change a revision too. When replacing files outside Rails,
+update the affected records and rebuild indexes before serving traffic.
+Change the `imagery-v1` namespace in `ImageryCache` if renderer changes require
+invalidating existing URLs without a record edit.
+
+### Other viewers
+
+To avoid a network request on every revisit, discover the current revision
+when opening a layer. Read the `MapWarper-Image-Version` response header on
+a public WMS GetCapabilities request, GetMap image or tile. The header is
+available to cross-origin JavaScript on the standard WMS and tile paths.
+For example, with a public mosaic ID of 42, inspect the response headers with
+
+```sh
+curl -sS -D - -o /dev/null 'https://maps.example.org/mosaics/wms/42?service=WMS&request=GetCapabilities&version=1.1.1'
+```
+
+Append the returned opaque value as the lowercase query parameter `v` on
+GetMap requests or on `/mosaics/tile/42/{z}/{x}/{y}.png?v=VALUE`. Keep
+`version=1.1.1` as the WMS protocol version. Use the mosaic’s own revision
+even when only one sheet changed. Refresh the revision after editing or
+reopening the layer. Clients without a revision should use the original URL.
+A fixed version in a saved link can leave a viewer showing old tiles.
+
+The browser and Rails share no storage budget. Versioned and unversioned
+requests for the same image share one Rails entry. Browser hits and early
+304 responses bypass the fetch counters. Compare network traffic and bytes
+transferred alongside server hit rates.
+
+This design adapts the revalidation and XYZ ideas in
+[kirstukas7’s PR 7](https://github.com/kirstukas7/mapwarper/pull/7) and
+[PR 8](https://github.com/kirstukas7/mapwarper/pull/8).
+
 ## Is memory caching right for you?
 
 Start with the default Rails `MemoryStore` if people often revisit the same

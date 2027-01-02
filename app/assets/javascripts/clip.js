@@ -153,19 +153,3 @@ function serialize_features() {
 
   document.getElementById('output').value = str;
 }
-
-function updateOtherMaps() {
-  if (typeof to_map != 'undefined' && typeof warped_layer != 'undefined') {
-    warped_layer.mergeNewParams({
-      'random': Math.random()
-    });
-    warped_layer.redraw(true);
-  }
-  if (typeof warpedmap != 'undefined' && typeof warped_wmslayer != 'undefined') {
-    warped_wmslayer.mergeNewParams({
-      'random': Math.random()
-    });
-    warped_wmslayer.redraw(true);
-  }
-}
-

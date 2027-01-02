@@ -28,18 +28,8 @@ function init(){
 
   layerMap.addLayers([mapnik_lay1]);
 
-  wmslayer =  new OpenLayers.Layer.WMS
-  ( "Layer"+layer_id,
-    warpedwms_url,
-    {format: 'image/png', layers: "image" },
-    {         TRANSPARENT:'true', reproject: 'true'},
-    { gutter: 15, buffer:0},
-    { projection:"epsg:4326", units: "m"  }
-  );
-  wmslayer.setIsBaseLayer(false);
-  wmslayer.visibility = true;
-  layerMap.addLayer(wmslayer);
-  
+  var mosaicLayer = imageryTiles("Layer" + layer_id, mosaicTiles);
+  layerMap.addLayer(mosaicLayer);
   bounds_merc = new OpenLayers.Bounds();
   bounds_merc = warped_bounds.transform(layerMap.displayProjection, layerMap.projection);
   
@@ -78,7 +68,7 @@ function init(){
       value: 100,
       range: "min",
       slide: function(e, ui) {
-        wmslayer.setOpacity(ui.value / 100);
+        mosaicLayer.setOpacity(ui.value / 100);
         OpenLayers.Util.getElement('opacity').value = ui.value;
       }
     });

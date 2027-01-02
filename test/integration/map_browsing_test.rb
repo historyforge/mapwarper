@@ -180,9 +180,13 @@ class MapBrowsingTest < ActionDispatch::IntegrationTest
     %i[gcp_1 gcp_2 gcp_3].each { |point| create(point, map: map) }
     get warped_map_path(map)
     assert_response :success
-    assert_includes response.body, "var layers_array = [#{layer.id}]"
-    base = response.body.match(/var layer_baseurl = '([^']+)'/)[1]
-    assert_equal wms_layer_path(layer), "#{base}/#{layer.id}"
+    sources = JSON.parse(response.body.match(/var warpedImagery = (.+);/)[1])
+    assert_equal "#{tile_map_base_path(map)}/", sources.dig('tiles', 'path')
+    assert_equal [layer.id.to_s], sources.fetch('mosaics').keys
+    mosaic = sources.fetch('mosaics').fetch(layer.id.to_s)
+    assert_equal "#{tile_layer_base_path(layer)}/", mosaic.fetch('path')
+    assert_predicate mosaic.fetch('version'), :present?
+    refute_equal sources.dig('tiles', 'version'), mosaic.fetch('version')
   end
 
   test 'empty and private mosaic thumbnails redirect to the actual placeholder assets' do

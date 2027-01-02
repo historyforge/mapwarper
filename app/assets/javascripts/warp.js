@@ -28,7 +28,7 @@ function init() {
   //  from_map.addControl(new OpenLayers.Control.MousePosition());
 
   var image = new OpenLayers.Layer.WMS(title,
-          wms_url, {
+          warpImagery.wms, {
             format: 'image/png',
             status: 'unwarped'},
   {
@@ -57,7 +57,7 @@ function init() {
 
   to_map = new OpenLayers.Map('to_map', options);
 
-  warped_layer = new OpenLayers.Layer.WMS.Untiled("warped map", wms_url, {
+  warped_layer = new OpenLayers.Layer.WMS.Untiled("warped map", warpImagery.wms, {
     format: 'image/png',
     status: 'warped'},
   {TRANSPARENT: 'true', reproject: 'true'},
@@ -75,9 +75,7 @@ function init() {
   to_map.addLayer(mapnik);
 
 
-  for (var i = 0; i < layers_array.length; i++) {
-    to_map.addLayer(get_map_layer(layers_array[i]));
-  }
+  addMosaicOverlays(to_map, warpImagery.mosaics, "Mosaic");
 
   if (maptilerKey) {
     to_map.addLayer(new OpenLayers.Layer.XYZ(
@@ -433,23 +431,6 @@ function joinControls(first, second) {
     first.deactivate();
   });
 }
-
-function get_map_layer(layerid) {
-  var newlayer_url = layer_baseurl + "/" + layerid;
-  var map_layer = new OpenLayers.Layer.WMS
-          ("Mosaic " + layerid,
-                  newlayer_url,
-                  {format: 'image/png'},
-          {TRANSPARENT: 'true', reproject: 'true'},
-          {gutter: 15, buffer: 0},
-          {projection: "epsg:4326", units: "m"}
-          );
-  map_layer.setIsBaseLayer(false);
-  map_layer.visibility = false;
-
-  return map_layer;
-}
-
 
 var moving = false;
 var origXYZ = new Object();
@@ -863,19 +844,11 @@ function add_gcp_marker(markers_layer, lonlat, is_active_marker, id_index, gcp_i
 }
 
 
-function show_warped_map() {
+function show_warped_map(imagery) {
+  refreshImagery(imagery);
   warped_layer.setVisibility(true);
-  warped_layer.mergeNewParams({'random': Math.random()});
-  warped_layer.redraw(true);
   to_layer_switcher.maximizeControl();
-
-  //cross tab issue - reloads the rectified map in the preview tab if its there
-  if (typeof warpedmap != 'undefined' && typeof warped_wmslayer != 'undefined') {
-    warped_wmslayer.mergeNewParams({'random': Math.random()});
-    warped_wmslayer.redraw(true);
-  }
 }
-
 
 function check_if_gcp_ready() {
   if (active_to_vectors.features.length > 0 && active_from_vectors.features.length > 0) {

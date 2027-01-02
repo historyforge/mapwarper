@@ -36,6 +36,7 @@ class MapsController < ApplicationController
   helper :sort
   include SortHelper
   include XyzTiles
+  include ImageryCache
   include RegionalKml
   
  
@@ -482,11 +483,7 @@ class MapsController < ApplicationController
     @selected_tab = 5
     @html_title = t('.title')+ @map.id.to_s
     if @map.warped_or_published? && @map.gcps.hard.size > 2
-      @other_layers = Array.new
-      @map.layers.visible.each do |layer|
-        @other_layers.push(layer.id)
-      end
-
+      @imagery = viewer_imagery
     else
       flash.now[:notice] = t('.needs_warping')
     end
@@ -507,11 +504,7 @@ class MapsController < ApplicationController
     @html_title = t('.title')+ @map.id.to_s
     # @bestguess_places = @map.find_bestguess_places  if (!@map.has_metadata_location? && @map.gcps.hard.empty?)
     @center_map = !@map.has_metadata_location? && @map.gcps.hard.empty?
-    @other_layers = Array.new
-    @map.layers.visible.each do |layer| 
-      @other_layers.push(layer.id)
-    end
-
+    @imagery = viewer_imagery
     @gcps = @map.gcps_with_error 
 
     choose_layout_if_ajax 
@@ -651,7 +644,11 @@ class MapsController < ApplicationController
     end
 
     respond_to do |format|
-      format.json {render :json => {:stat => stat, :message => msg}.to_json , :callback => params[:callback]}
+      format.json do
+        result = { stat: stat, message: msg }
+        result[:imagery] = viewer_imagery if stat == 'ok'
+        render json: result, callback: params[:callback]
+      end
       format.js { render plain: msg } if request.xhr?
     end
   end
@@ -698,10 +695,6 @@ class MapsController < ApplicationController
      
   end
 
-
-
-  require 'digest/sha1'
-
   def wms
     render_wms(MapScriptRenderer.parameters(params))
   end
@@ -716,25 +709,25 @@ class MapsController < ApplicationController
       return head :no_content
     end
 
-    cache_key = "wms/#{@map.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
-    data, content_type = Rails.cache.fetch(cache_key, mapwarper_route: render_cache_route) do
-      generate_wms_image(wms_parameters, unwarped: unwarped)
+    serve_imagery(@map, wms_parameters.fetch('REQUEST'), shareable: @map.public?) do
+      MapScriptRenderer.render(
+        parameters: wms_parameters.merge('VERSION' => '1.1.1', 'STYLES' => '', 'LAYERS' => 'image', 'COVERAGE' => 'image'),
+        online_resource: wms_map_url(@map),
+        rasters: [{ name: 'image', title: @map.title, filename: unwarped ? @map.unwarped_filename : @map.warped_filename }]
+      )
     end
-    expires_now
-    send_data data, :type => content_type, :disposition => 'inline'
   end
 
   private
 
-  def generate_wms_image(wms_parameters, unwarped:)
-    filename = unwarped ? @map.unwarped_filename : @map.warped_filename
+  helper_method :viewer_imagery
 
-    result = MapScriptRenderer.render(
-      parameters: wms_parameters.merge('VERSION' => '1.1.1', 'STYLES' => '', 'LAYERS' => 'image', 'COVERAGE' => 'image'),
-      online_resource: wms_map_url(@map),
-      rasters: [{ name: 'image', title: @map.title, filename: filename }]
-    )
-    [result.body, result.content_type]
+  def viewer_imagery
+    {
+      wms: wms_map_path(@map, locale: nil, v: imagery_version(@map)),
+      tiles: tile_source(@map),
+      mosaics: @map.layers.visible.to_h { |layer| [layer.id, tile_source(layer)] }
+    }
   end
 
   def rectify_main

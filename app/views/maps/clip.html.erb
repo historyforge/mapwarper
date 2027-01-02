@@ -8,7 +8,7 @@
     var gml_url = "<%= masking_map_path(@map) %>?" + timestamp;
       var clip_image_width = <%= @map.width %>;
       var clip_image_height = <%= @map.height %>;
-      var clip_wms_url = '<%= url_for :controller => 'maps', :action => 'wms', :id => @map  -%>';
+      var clip_wms_url = <%= raw json_escape(wms_map_path(@map, locale: nil, v: imagery_version(@map)).to_json) %>;
       jQuery(document).ready(function() {
         jQuery('#popoverNotice2').hide();
       });
@@ -33,6 +33,7 @@
       jQuery("form#clip_form2").bind("ajax:success", function(e, data, status, xhr) {
         jqHighlight('maskresult');
         jQuery("#maskresult").html(data.message);
+        if (data.stat === "ok") refreshImagery(data.imagery);
       }).bind("ajax:error", function(e, xhr) {
         jQuery("#maskresult").text(xhr.responseJSON ? xhr.responseJSON.message : "Mask request failed.");
       }).bind("ajax:before", function() {
@@ -41,7 +42,6 @@
         serialize_features();
       }).bind("ajax:complete", function() {
         closeBigModalDialog2();
-        updateOtherMaps();
       });
     });
   </script>
@@ -57,8 +57,6 @@
         jqHighlight('maskresult');
         jQuery("#maskresult").html(data.message);
         destroyMask();
-      }).bind("ajax:complete", function() {
-        updateOtherMaps();
       }).bind("ajax:error", function() {
         alert('<%= t('.delete_alert')  %>');
       });

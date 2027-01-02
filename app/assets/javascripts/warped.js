@@ -1,5 +1,5 @@
 var warpedmap;
-var warped_wmslayer;
+var previewTiles;
 var maxOpacity = 1;
 var minOpacity = 0.1;
 
@@ -28,41 +28,11 @@ function warpedinit() {
     mapnik3 = mapnik.clone();
     warpedmap.addLayer(mapnik3);
 
-    for (var i = 0; i < layers_array.length; i++) {
-        warpedmap.addLayer(get_map_layer(layers_array[i]));
-    }
-
-    var warped_wms_url = warpedwms_url;
-    
-    if (use_tiles === true){
-      warped_wmslayer =  new OpenLayers.Layer.TMS(I18n['warped']['warped_map'], warpedtiles_url, {
-        type: 'png',
-        getURL: osm_getTileURL,
-        displayOutsideMaxExtent: true,
-        transitionEffect: 'resize'
-      });
-    }else{
-      warped_wmslayer = new OpenLayers.Layer.WMS(I18n['warped']['warped_map'],
-        warped_wms_url, {
-            format: 'image/png',
-            status: 'warped'
-        }, {
-            TRANSPARENT: 'true',
-            reproject: 'true',
-            transitionEffect: null
-        }, {
-            gutter: 15,
-            buffer: 0
-        }, {
-            projection: "epsg:4326",
-            units: "m"
-        }
-      );
-    }
+    addMosaicOverlays(warpedmap, warpedImagery.mosaics, I18n['warped']['warped_layer']);
+    previewTiles = imageryTiles(I18n['warped']['warped_map'], warpedImagery.tiles);
     var opacity = .7;
-    warped_wmslayer.setOpacity(opacity);
-    warped_wmslayer.setIsBaseLayer(false);
-    warpedmap.addLayer(warped_wmslayer);
+    previewTiles.setOpacity(opacity);
+    warpedmap.addLayer(previewTiles);
 
     clipmap_bounds_merc = warped_bounds.transform(warpedmap.displayProjection, warpedmap.projection);
 
@@ -82,7 +52,7 @@ function warpedinit() {
         value: 100 * opacity,
         range: "min",
         slide: function(e, ui) {
-            warped_wmslayer.setOpacity(ui.value / 100);
+            previewTiles.setOpacity(ui.value / 100);
             OpenLayers.Util.getElement('opacity').value = ui.value;
         }
     });
@@ -90,32 +60,10 @@ function warpedinit() {
 
 }
 
-function get_map_layer(layerid) {
-    var newlayer_url = layer_baseurl + "/" + layerid;
-    var map_layer = new OpenLayers.Layer.WMS(I18n['warped']['warped_layer']+" " + layerid,
-        newlayer_url, {
-            format: 'image/png'
-        }, {
-            TRANSPARENT: 'true',
-            reproject: 'true'
-        }, {
-            gutter: 15,
-            buffer: 0
-        }, {
-            projection: "epsg:4326",
-            units: "m"
-        }
-    );
-    map_layer.setIsBaseLayer(false);
-    map_layer.visibility = false;
-
-    return map_layer;
-}
-
 function changeOpacity(byOpacity) {
     var newOpacity = (parseFloat(OpenLayers.Util.getElement('opacity').value) + byOpacity).toFixed(1);
     newOpacity = Math.min(maxOpacity,
         Math.max(minOpacity, newOpacity));
     OpenLayers.Util.getElement('opacity').value = newOpacity;
-    wmslayer.setOpacity(newOpacity);
+    previewTiles.setOpacity(newOpacity);
 }

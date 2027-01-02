@@ -100,6 +100,102 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'current map and mosaic URLs share their Rails entry and revalidate even after eviction' do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    [@map, @layer].each do |resource|
+      base = resource == @map ? tile_map_base_path(resource) : tile_layer_base_path(resource)
+      tile = "#{base}/8/127/127.png"
+      get tile
+      assert_png_pixel(WEST, 128)
+      assert_includes response.headers.fetch('Cache-Control'), 'no-cache'
+      tag = response.headers.fetch('ETag')
+      version = response.headers.fetch('MapWarper-Image-Version')
+      without_renderer do
+        get tile, params: { v: version }
+        assert_png_pixel(WEST, 128)
+        assert_immutable
+        assert_equal tag, response.headers.fetch('ETag')
+        Rails.cache.clear
+        get tile, headers: { 'If-None-Match' => tag }
+        assert_response :not_modified
+        assert_includes response.headers.fetch('Cache-Control'), 'no-cache'
+        get tile, params: { v: version }, headers: { 'If-None-Match' => tag }
+        assert_response :not_modified
+        assert_immutable
+      end
+
+      get tile, params: { v: 'invented' }
+      assert_png_pixel(WEST, 128)
+      assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+      get tile.sub('/127/127.png', '/128/127.png'), headers: { 'If-None-Match' => tag }
+      assert_response :success
+      refute_equal tag, response.headers.fetch('ETag')
+    end
+  end
+
+  test 'versioned WMS validates the request and excludes capabilities, probes and nonpublic images' do
+    get wms_map_path(@map), params: GET_MAP
+    version = response.headers.fetch('MapWarper-Image-Version')
+    get wms_map_path(@map), params: GET_MAP.merge(v: version)
+    assert_png_pixel(WEST, 64)
+    assert_immutable
+    tag = response.headers.fetch('ETag')
+    get wms_map_path(@map), params: GET_MAP.merge(v: version, STATUS: 'unwarped'), headers: { 'If-None-Match' => tag }
+    assert_png_pixel(ORIGINAL, 64)
+    assert_immutable
+    get wms_map_path(@map), params: { service: 'WMS', request: 'GetCapabilities', v: version }
+    assert_response :success
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+    get "/maps/tile/#{@map.id}/8/127/127.png?monitor=42"
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+
+    get wms_layer_path(@layer), params: { service: 'WMS', request: 'GetCapabilities', version: '1.1.1' },
+                                headers: { 'Origin' => 'https://viewer.example.org' }
+    assert_response :success
+    assert_includes response.headers.fetch('Access-Control-Expose-Headers'), 'MapWarper-Image-Version'
+    layer_version = response.headers.fetch('MapWarper-Image-Version')
+    get "/layers/wms/#{@layer.id}", params: GET_MAP.merge(v: layer_version)
+    assert_png_pixel(WEST, 64)
+    assert_immutable
+    @map.update!(public: false)
+    get wms_map_path(@map), params: GET_MAP
+    refute response.headers.key?('MapWarper-Image-Version')
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+    get wms_layer_path(@layer), params: GET_MAP.merge(v: layer_version)
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+    @map.update!(public: true)
+    @layer.update!(is_visible: false)
+    get wms_layer_path(@layer), params: GET_MAP
+    refute response.headers.key?('MapWarper-Image-Version')
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+  end
+
+  test 'a MapServer exception is never retained under an immutable URL' do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    get wms_layer_path(@layer), params: GET_MAP
+    version = response.headers.fetch('MapWarper-Image-Version')
+    invalid = GET_MAP.merge('FORMAT' => 'image/not-a-format', 'v' => version)
+    get wms_layer_path(@layer), params: invalid
+    assert_includes response.body, 'ServiceException'
+    assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+    without_renderer do
+      get wms_layer_path(@layer), params: invalid
+      assert_response :service_unavailable
+      assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+    end
+  end
+
+  test 'a mosaic page that builds missing bounds links to the newly published index' do
+    assert_nil @layer.bbox
+    get layer_path(@layer)
+    assert_response :success
+    tiles = JSON.parse(response.body.match(/var mosaicTiles = (.+);/)[1])
+    assert_predicate @layer.reload.bbox, :present?
+    get "#{tiles.fetch('path')}8/127/127.png", params: { v: tiles.fetch('version') }
+    assert_png_pixel(WEST, 128)
+    assert_immutable
+  end
+
   test 'XYZ rejects invalid path and query coordinates for maps and both mosaic routes' do
     ["/maps/tile/#{@map.id}", "/mosaics/tile/#{@layer.id}", "/layers/tile/#{@layer.id}"].each do |base|
       %w[z/x/y 1/2/0 1/0/2 0/0/-1 1/1x/0 2/0/1.5 31/0/0 999999/0/0].each do |suffix|
@@ -322,8 +418,10 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       tile = "/maps/tile/#{@map.id}/8/127/127"
       get map_wms, params: GET_MAP
       assert_png_pixel(WEST, 64)
+      map_version = response.headers.fetch('MapWarper-Image-Version')
       get mosaic_wms, params: GET_MAP
       assert_png_pixel(WEST, 64)
+      mosaic_version = response.headers.fetch('MapWarper-Image-Version')
       get tile
       assert_png_pixel(WEST, 128)
 
@@ -344,6 +442,18 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       Time.stubs(:now).returns(edit_time)
       assert @map.warp!('-rn', '', false)
 
+      [[map_wms, map_version], [mosaic_wms, mosaic_version]].each do |path, old_version|
+        get path, params: GET_MAP.merge(v: old_version)
+        assert_png_pixel(ORIGINAL, 64)
+        assert_includes response.headers.fetch('Cache-Control'), 'no-store'
+        get path, params: GET_MAP
+        current = response.headers.fetch('MapWarper-Image-Version')
+        refute_equal old_version, current
+        get path, params: GET_MAP.merge(v: current)
+        assert_png_pixel(ORIGINAL, 64)
+        assert_immutable
+      end
+
       get map_wms, params: GET_MAP
       assert_png_pixel(ORIGINAL, 64)
       get mosaic_wms, params: GET_MAP
@@ -359,6 +469,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       mosaic_wms = "/mosaics/wms/#{@layer.id}"
       get mosaic_wms, params: GET_MAP
       assert_png_pixel(WEST, 64)
+      original_version = response.headers.fetch('MapWarper-Image-Version')
 
       tag = response.headers.fetch('ETag')
       assert_includes response.headers.fetch('Cache-Control'), 'no-cache'
@@ -371,6 +482,12 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       get mosaic_wms, params: GET_MAP, headers: { 'If-None-Match' => tag }
       assert_png_pixel([0], 64, bands: [4])
       assert_png_pixel(EAST, 192)
+
+      version = response.headers.fetch('MapWarper-Image-Version')
+      refute_equal original_version, version
+      get mosaic_wms, params: GET_MAP.merge(v: version)
+      assert_immutable
+      assert_png_pixel([0], 64, bands: [4])
 
       assert_equal 1, @layer.maps.count
       last_sheet = @layer.maps.first!
@@ -512,6 +629,12 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     assert_nil layer.bbox
     assert_nil layer.bbox_geom
     assert_empty Dir[layer.tileindex_path.sub(/\.shp\z/, '.*')]
+  end
+
+  def assert_immutable
+    policy = response.headers.fetch('Cache-Control')
+    %w[public max-age=31536000 immutable].each { |directive| assert_includes policy.split(/, */), directive }
+    refute response.headers.key?('Set-Cookie')
   end
 
   def with_render_cache

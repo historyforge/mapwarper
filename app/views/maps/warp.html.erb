@@ -16,16 +16,13 @@
     var from_map;
     var to_map;
     var gcp_markers = new Array(); // an array
+    var warpImagery = <%= raw json_escape(@imagery.to_json) %>;
     var map_id = '<%=h @map.id -%>';
     var title = '<%=u @map.title -%>';
     var image_width = <%= @map.width %>;
     var image_height = <%= @map.height %>;
-    var wms_url = '<%= url_for :controller => 'maps', :action => 'wms', :id => @map  -%>';
-    var empty_wms_url = '<%= url_for :controller => 'maps', :action => 'wms' -%>';
     var maptilerKey = <%= raw json_escape(APP_CONFIG["maptiler_key"].presence.to_json) %>;
     var map_has_bounds = false;
-    var layer_baseurl = '<%= url_for(wms_layer_base_path) %>';
-    var layers_array = [<%=@other_layers.join(",")-%>];
     var map_bounds = new OpenLayers.Bounds();
     var map_center = false;
   <% if @map.gcps.hard.size > 0 %>

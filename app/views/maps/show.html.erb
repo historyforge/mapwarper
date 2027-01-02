@@ -5,7 +5,7 @@
     var title = 'unwarped map';
     var unwarped_image_width = <%= @map.width || 0 %>;
     var unwarped_image_height = <%= @map.height || 0%>;
-    var wms_url = '<%= wms_map_path(@map)  -%>';
+    var wms_url = <%= raw json_escape(wms_map_path(@map, locale: nil, v: imagery_version(@map)).to_json) %>;
   </script>
 
 <% end -%>

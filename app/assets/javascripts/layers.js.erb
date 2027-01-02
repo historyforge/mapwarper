@@ -62,3 +62,51 @@ var satellite = new OpenLayers.Layer.XYZ(
 
 
 
+
+// The OpenLayers TMS class uses our north-origin XYZ URL builder.
+function imageryTiles(name, source) {
+  return new OpenLayers.Layer.TMS(name, source.path, {
+    type: 'png',
+    isBaseLayer: false,
+    displayOutsideMaxExtent: true,
+    imageVersion: source.version,
+    getURL: function(bounds) {
+      return osm_getTileURL.call(this, bounds) + '?v=' + this.imageVersion;
+    }
+  });
+}
+
+function addMosaicOverlays(map, sources, label) {
+  Object.keys(sources).forEach(function(id) {
+    var overlay = imageryTiles(label + ' ' + id, sources[id]);
+    overlay.mosaicId = id;
+    overlay.visibility = false;
+    map.addLayer(overlay);
+  });
+}
+
+// Rectify and crop are AJAX tabs. Already loaded overlays must follow the
+// server's new revisions even when their map is currently hidden.
+function refreshImagery(imagery) {
+  if (window.warped_layer) {
+    warped_layer.setUrl(imagery.wms);
+    warped_layer.redraw();
+  }
+  if (window.previewTiles) {
+    previewTiles.imageVersion = imagery.tiles.version;
+    previewTiles.redraw();
+  }
+  [window.to_map, window.warpedmap].forEach(function(map) {
+    if (!map) return;
+    map.layers.forEach(function(layer) {
+      if (!layer.mosaicId) return;
+      var source = imagery.mosaics[layer.mosaicId];
+      if (source) {
+        layer.imageVersion = source.version;
+        layer.redraw();
+      } else {
+        layer.setVisibility(false);
+      }
+    });
+  });
+}

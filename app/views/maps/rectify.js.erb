@@ -1,6 +1,6 @@
 gcp_notice('<%= j @notice_text %>');
 <% unless @fail  %>
-show_warped_map(); 
+show_warped_map(<%= raw json_escape(viewer_imagery.to_json) %>);
 <% end  %>
 closeBigModalDialog();
 

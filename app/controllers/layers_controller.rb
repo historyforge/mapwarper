@@ -10,6 +10,7 @@ class LayersController < ApplicationController
   helper :sort
   include SortHelper
   include XyzTiles
+  include ImageryCache
   include RegionalKml
   
   def comments
@@ -432,7 +433,6 @@ class LayersController < ApplicationController
     end
   end
 
-  require 'digest/sha1'
   def wms
     render_wms(MapScriptRenderer.parameters(params))
   end
@@ -441,22 +441,20 @@ class LayersController < ApplicationController
     @layer = Layer.find(params[:id])
     return thumb if wms_parameters['REQUEST'] == 'GetLegendGraphic'
 
-    unless @layer.maps.warped.exists?
+    # The index includes every warped sheet. An empty aggregate returns NULL.
+    all_public = @layer.maps.warped.pick(Arel.sql('bool_and(maps.public IS TRUE)'))
+    if all_public.nil?
       expires_now
       return head :no_content
     end
 
-    cache_key = "wms/#{@layer.cache_key_with_version}/#{Digest::SHA1.hexdigest(params.to_s)}"
-    data, content_type = Rails.cache.fetch(cache_key, mapwarper_route: render_cache_route) do
-      result = MapScriptRenderer.render(
+    serve_imagery(@layer, wms_parameters.fetch('REQUEST'), shareable: @layer.is_visible? && all_public) do
+      MapScriptRenderer.render(
         parameters: wms_parameters.merge('VERSION' => '1.1.1', 'STYLES' => '', 'LAYERS' => 'image'),
         online_resource: wms_layer_url(@layer),
         rasters: [{ name: 'image', title: @layer.name, tileindex: @layer.tileindex_path }]
       )
-      [result.body, result.content_type]
     end
-    expires_now
-    send_data data, :type => content_type, :disposition => 'inline'
   end
 
   private

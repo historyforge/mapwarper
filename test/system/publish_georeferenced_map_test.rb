@@ -132,6 +132,19 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal :warped, map.reload.status
     assert File.file?(map.warped_filename)
     assert map.bbox.present?
+    editor_url = page.evaluate_script('warped_layer.url')
+    assert_match %r{/maps/wms/#{map.id}\?v=[0-9a-f]+}, editor_url
+    visit warped_map_path(map)
+    assert_viewer_tile('#warpedmap', tile_map_base_path(map), URI(editor_url).query)
+
+    # Rectify again with Preview already loaded in a cached AJAX tab.
+    within('#wooTabs') { click_link 'Rectify', exact: true }
+    find('#warp_button').click
+    assert_text 'Map rectified.', wait: 20
+    refreshed = page.evaluate_script('warped_layer.url')
+    refute_equal editor_url, refreshed
+    within('#wooTabs') { click_link 'Preview', exact: true }
+    assert_viewer_tile('#warpedmap', tile_map_base_path(map), URI(refreshed).query)
 
     visit map_path(map)
     accept_confirm { click_link 'Publish', exact: true }
@@ -157,6 +170,7 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
     assert_equal [map.id], mosaic.map_ids
     assert_equal 1, mosaic.rectified_maps_count
     assert mosaic.is_visible?
+    assert_viewer_tile('#map', tile_layer_base_path(mosaic), nil)
 
     within('#wooTabs') { click_link 'Export', exact: true }
     assert_kml_export(mosaic.name)
@@ -401,6 +415,14 @@ class PublishGeoreferencedMapTest < ActionDispatch::SystemTestCase
       attach_file 'file', file.path
       find('#upload-csv-button').click
       assert_current_path(%r{\A/maps/\d+\z}, ignore_query: true)
+    end
+  end
+
+  def assert_viewer_tile(container, base, query)
+    assert_selector %Q(#{container} img[src*="#{base}/"][src*=".png?v="]), visible: :all do |image|
+      url = URI(image[:src])
+      url.path.start_with?("#{base}/") && (query ? url.query == query : url.query.match?(/\Av=[0-9a-f]+\z/)) &&
+        image.evaluate_script('this.complete && this.naturalWidth === 256')
     end
   end
 
