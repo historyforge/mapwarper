@@ -9,11 +9,11 @@ Rails.application.configure do
   # Do not eager load code on boot.
   config.eager_load = false
 
-  # Show full error reports and disable caching.
   config.consider_all_requests_local       = true
   config.action_controller.perform_caching = false
-   
-  config.cache_store = :redis_cache_store, { url: "redis://localhost:6379/0", namespace: "cache" }
+
+  # Map renders and news use Rails.cache even with controller caching off.
+  config.cache_store = :memory_store
 
   # Don't care if the mailer can't send.
   config.action_mailer.raise_delivery_errors = false
@@ -36,5 +36,5 @@ Rails.application.configure do
 
   config.i18n.fallbacks = true
   # Raises error for missing translations
-  config.action_view.raise_on_missing_translations = true
+  config.i18n.raise_on_missing_translations = true
 end

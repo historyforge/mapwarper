@@ -18,7 +18,7 @@ CMD ["bin/mapwarper-renderer"]
 
 FROM ruby:4.1.0-slim-trixie AS base
 WORKDIR /app
-ENV RAILS_ENV=production BUNDLE_FROZEN=true BUNDLE_WITHOUT=development:test:doc
+ENV RAILS_ENV=production BUNDLE_FROZEN=true BUNDLE_WITHOUT=development:test
 
 FROM base AS gems
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libpq-dev libgeos-dev libyaml-dev libffi-dev libssl-dev
@@ -26,7 +26,7 @@ COPY Gemfile Gemfile.lock ./
 RUN bundle install --jobs 3
 
 FROM gems AS test-gems
-ENV BUNDLE_WITHOUT=development:production:doc
+ENV BUNDLE_WITHOUT=development:production
 RUN bundle install --jobs 3
 
 FROM base AS runtime
@@ -43,7 +43,7 @@ FROM runtime AS test
 RUN apt-get update && apt-get install -y --no-install-recommends chromium chromium-driver fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=test-gems /usr/local/bundle /usr/local/bundle
-ENV RAILS_ENV=test BUNDLE_WITHOUT=development:production:doc
+ENV RAILS_ENV=test BUNDLE_WITHOUT=development:production
 COPY . .
 USER mapwarper
 
