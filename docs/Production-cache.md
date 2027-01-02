@@ -62,9 +62,35 @@ This design adapts the revalidation and XYZ ideas in
 [kirstukas7’s PR 7](https://github.com/kirstukas7/mapwarper/pull/7) and
 [PR 8](https://github.com/kirstukas7/mapwarper/pull/8).
 
+## Choosing a Rails cache store
+
+Production uses one store for rendered images and other Rails cache entries
+such as the news feed. Original TIFFs, records and mosaic indexes live elsewhere.
+
+| Store | Default budget | Use it when |
+|---|---|---|
+| Redis (default) | 256 MiB shared | You want warm entries across web deployments or several Puma workers. |
+| Memory | 128 MiB per process | You run one Puma process and prefer local reads with no cache service. |
+| File | No built-in bound | You manage disk space and inodes and need a shared local directory. |
+
+Compose runs a dedicated Redis instance at `redis://redis:6379/0` on an
+internal network with no published port. Only the web service joins that
+network in production. Keep it isolated from untrusted clients and durable
+data. Redis evicts keys using approximate LRU across all keys. RDB snapshots
+and append-only logging are disabled. Replacing or restarting Redis empties
+the cache. Rails deployments retain entries when Redis stays up and keys
+remain compatible. PNG images are already compressed, so the Rails Redis
+adapter skips additional compression.
+
+On startup the production Rack application writes and reads a short-lived
+test entry. A failed check stops boot. During a running Redis outage, Rails
+logs cache failures and renders on misses. Writes can be dropped. Watch
+Redis health, Rails logs and renderer load together. There is no automatic
+switch to a different store.
+
 ## Is memory caching right for you?
 
-Start with the default Rails `MemoryStore` if people often revisit the same
+Choose Rails `MemoryStore` if people often revisit the same
 tiles or pan back over a mosaic, you have RAM to spare at peak load, and
 you can afford to render again after a restart. One Puma process with
 several threads is a particularly good fit. All its threads share one cache.
@@ -73,16 +99,19 @@ several threads is a particularly good fit. All its threads share one cache.
 | --- | --- |
 | Most requests are for different places, zooms or bounding boxes | Start small. More RAM cannot turn a one-time request into a hit. |
 | A busy map is fast on immediate repeat but slow again after browsing other maps | Test a larger budget. The useful entries may be getting evicted too soon. |
-| Several workers repeatedly render the same images, or restarts are costly | Try Rails `FileStore` if they share a local directory and you can manage disk usage. |
+| Several workers repeatedly render the same images, or restarts are costly | Use Redis to share warm entries. |
 | Disk space or inodes are scarce, or nobody manages cache cleanup | Prefer memory. The file store can fill the filesystem. |
-| You need one shared cache across hosts | Neither built-in choice here provides that with the supplied deployment. |
-
-Both stores back **all** production `Rails.cache` calls, including the news
-feed. Neither holds the authoritative TIFFs, map records or mosaic indexes.
+| You need one shared cache across hosts | Plan a separately secured network. The supplied Redis service is internal to one Compose project. |
 
 ## How much memory should you allocate?
 
-**First find the ceiling.** Work within the tightest applicable limit.
+For Redis, budget once per server. Start at 256 MiB if the host has room,
+then compare 128 and 256 MiB under the same load. Allow headroom for Redis
+overhead, fragmentation and buffers beyond `maxmemory`. Include the database,
+Rails, rendering and peak GDAL upload and warping jobs. Check host swap and
+container RSS during bursts. A machine with little headroom may need less.
+
+**For MemoryStore, first find the per-process ceiling.** Work within the tightest applicable limit.
 For a web container, use its memory limit. For a shared host, also budget
 for PostgreSQL, the renderer, GDAL jobs, the OS and other services. Calculate
 both limits separately if both apply and use the smaller per-process result.
@@ -123,8 +152,20 @@ then repeat without restarting.
 
 ## Configure and verify
 
-Set these in the web process environment or Compose `.env`. Choose one
-configuration. Omitting both variables selects memory at 128 MiB per process.
+Set these in the Compose project’s `.env` file. Choose one
+configuration. Omitting both variables selects Redis at 256 MiB. Compose
+applies the Redis limit. Recreating Redis to resize it discards entries.
+
+```dotenv
+MAPWARPER_CACHE_STORE=redis
+MAPWARPER_CACHE_SIZE_MIB=256
+```
+
+Outside Compose, set `MAPWARPER_REDIS_URL` in the Rails environment to the
+dedicated server URL. Set the memory limit, eviction policy and persistence
+on that Redis server directly. A Rails variable alone cannot resize Redis.
+
+For per-process memory, choose a budget for each worker.
 
 ```dotenv
 MAPWARPER_CACHE_STORE=memory
@@ -149,10 +190,23 @@ docker compose up -d --no-build --force-recreate --wait web
 docker compose exec web bundle exec rails runner 'puts Rails.cache.class.name'
 ```
 
-Expect `ActiveSupport::Cache::MemoryStore` or `ActiveSupport::Cache::FileStore`.
+Expect `ActiveSupport::Cache::RedisCacheStore`, `ActiveSupport::Cache::MemoryStore`
+or `ActiveSupport::Cache::FileStore`.
 The runner starts a separate process and cannot report a Puma worker's
 memory cache contents. To return to defaults, remove both settings and
 recreate the service.
+
+A normal Compose startup also starts Redis when another store is selected.
+For a minimal local installation using memory or files, explicitly select
+the store in `.env`, start the database and renderer first, then run each
+remaining service without its Compose dependencies. Prepare a new database
+as described in [Installation](Installation.md) before starting the web app.
+
+```sh
+docker compose up -d --wait db renderer
+docker compose up -d --no-deps --wait web
+docker compose up -d --no-deps --wait proxy
+```
 
 File entries live under `tmp/cache/mapwarper`. Processes using that same
 directory can reuse them across process restarts. Standard Compose keeps
@@ -164,6 +218,19 @@ dedicated cache directory. Older installations used `tmp/cache/rails`.
 Neither choice reads that directory. Retire it only after old processes stop.
 
 ## Measure cache reuse
+
+For Redis, compare changes in the following counters across busy periods.
+
+```sh
+docker compose exec redis redis-cli INFO memory
+docker compose exec redis redis-cli INFO stats
+docker compose exec redis redis-cli CONFIG GET maxmemory maxmemory-policy save appendonly
+```
+
+Check `used_memory`, `used_memory_rss`, `evicted_keys`, `keyspace_hits` and
+`keyspace_misses`. Redis counts all keys including probes and other Rails
+requests. Rails pruning events apply only to MemoryStore. Counters reset
+when Redis restarts. Use route-level Rails reports for image hit rates.
 
 Set `MAPWARPER_CACHE_METRICS=true` in production and recreate the web service.
 Omit it or set it to `false` to turn reporting off. Other values prevent
@@ -213,4 +280,4 @@ the same trace within the memory ceiling. Frequent pruning by itself can
 also mean many one-off requests. Keep the smallest size that meets your
 latency and renderer CPU goals.
 
-See [Why HFMaps switched](HFMaps-cache-study.md) for the measurements behind the default.
+See [Why HFMaps switched](HFMaps-cache-study.md) for the earlier file and memory cache measurements.

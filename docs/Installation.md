@@ -4,7 +4,7 @@ For existing data, start with the [Rails 4.2 migration guide](Migrating-from-Rai
 
 Use Docker with Compose v2 (tested on 2.18.1) and OpenSSL. The local
 project runs Rails 8.1 on Ruby 4.1 in production mode with a separate Python
-MapScript service, PostgreSQL 19 with PostGIS, and Caddy. Only Caddy publishes
+MapScript service, PostgreSQL 19 with PostGIS, Redis and Caddy. Only Caddy publishes
 ports, both on IPv4 loopback. This setup is for an isolated local database.
 
 **Upgrading from PostgreSQL 17:** Back up the database before recreating
@@ -20,7 +20,7 @@ From the repository root on first install:
 ```sh
 bin/compose-init
 docker compose build
-docker compose up -d --wait db renderer
+docker compose up -d --wait db renderer redis
 docker compose run --rm --no-deps web bundle exec rails db:prepare
 docker compose up -d --wait
 ```

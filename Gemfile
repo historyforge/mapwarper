@@ -3,6 +3,7 @@ source 'https://rubygems.org'
 gem 'rails', '~> 8.1.4'
 gem 'rack', '~> 3.0'
 gem 'puma'
+gem 'redis', '~> 5.4'
 gem 'dotenv'
 gem 'rails-i18n'
 

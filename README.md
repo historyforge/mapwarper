@@ -43,7 +43,7 @@ volumes. The local proxy is for loopback access only.
 ```sh
 bin/compose-init
 docker compose build
-docker compose up -d --wait db renderer
+docker compose up -d --wait db renderer redis
 docker compose run --rm --no-deps web bundle exec rails db:prepare
 docker compose up -d --wait
 ```

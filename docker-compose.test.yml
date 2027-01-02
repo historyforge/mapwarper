@@ -6,15 +6,20 @@ services:
       POSTGRES_DB: mapwarper_test
 
   test:
+    networks: [default, cache]
     build:
       context: .
       target: test
     depends_on:
+      redis:
+        condition: service_healthy
       db:
         condition: service_healthy
       renderer:
         condition: service_healthy
     environment:
+      MAPWARPER_CACHE_SIZE_MIB:
+      MAPWARPER_TEST_REDIS_URL: redis://redis:6379/0
       PGPASSWORD: ${APP_DB_PASSWORD:?Missing application database password}
       MAPSCRIPT_SOCKET: /run/mapwarper/mapscript.sock
       # Rails creates temporary rasters and indexes that MapScript must read.

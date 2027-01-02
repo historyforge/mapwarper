@@ -394,6 +394,27 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     ActiveSupport::Notifications.unsubscribe(subscription)
   end
 
+  test 'a fresh Redis client serves a cached mosaic and misses after a sheet is removed' do
+    url = ENV.fetch('MAPWARPER_TEST_REDIS_URL')
+    type, options = ProductionCache.configuration({ 'MAPWARPER_REDIS_URL' => url })
+    namespace = "render-test-#{SecureRandom.uuid}"
+    stores = Array.new(2) { ActiveSupport::Cache.lookup_store(type, options.merge(namespace: namespace)) }
+    path = "/mosaics/tile/#{@layer.id}/8/127/127.png"
+    Rails.stubs(:cache).returns(stores.first)
+    get path
+    assert_png_pixel(WEST, 128)
+    Rails.stubs(:cache).returns(stores.last)
+    without_renderer do
+      get path
+      assert_png_pixel(WEST, 128)
+    end
+    @layer.remove_map(@map.id)
+    get path
+    assert_png_pixel([0], 128, bands: [4])
+  ensure
+    stores.first.clear if stores
+  end
+
   test 'a second file store can serve a cached mosaic without the renderer' do
     Dir.mktmpdir do |directory|
       config = ProductionCache.configuration({ 'MAPWARPER_CACHE_STORE' => 'file' }, root: Pathname.new(directory))
@@ -638,7 +659,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
   end
 
   def with_render_cache
-    Rails.stubs(:cache).returns(ActiveSupport::Cache.lookup_store(*ProductionCache.configuration({})))
+    Rails.stubs(:cache).returns(ActiveSupport::Cache.lookup_store(*ProductionCache.configuration({ 'MAPWARPER_CACHE_STORE' => 'memory' })))
     cached_at = Time.utc(2025, 1, 1, 0, 0, 0, 100_000)
     Time.stubs(:now).returns(cached_at)
     @map.touch

@@ -49,9 +49,33 @@ services:
       timeout: 3s
       retries: 3
 
+  redis:
+    <<: *service
+    image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+    networks: [cache]
+    tmpfs: [/data]
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - "${MAPWARPER_CACHE_SIZE_MIB-256}mb"
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG && redis-cli --raw CONFIG GET maxmemory | grep -Eq '^[1-9][0-9]*$$'"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
   web:
+    networks: [default, cache]
     <<: *service
     depends_on:
+      redis:
+        condition: service_healthy
       db:
         condition: service_healthy
       renderer:
@@ -108,6 +132,10 @@ services:
       - /etc/mapwarper/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+
+networks:
+  cache:
+    internal: true
 
 volumes:
   postgres19:

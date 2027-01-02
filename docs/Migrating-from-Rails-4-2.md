@@ -148,7 +148,7 @@ results and repeat audits until they succeed with zero candidates.
 
 ## 6. Test the replacement privately
 
-Start the matched web, renderer and proxy services behind restricted access.
+Start the matched web, renderer, Redis and proxy services behind restricted access.
 Keep automation disabled. Check [feature flags and OAuth](Configuration.md)
 against the source. Omitted switches default to enabled. Test the public
 hostname and HTTPS through a private routing override before changing DNS.

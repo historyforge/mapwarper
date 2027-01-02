@@ -28,7 +28,7 @@ case "$1" in
     compose=/usr/local/sbin/mapwarper-compose
     states=$("$compose" ps -a --format '{{.Service}} {{.State}} {{.Health}}')
     echo "$states"
-    for service in db renderer web; do
+    for service in db renderer redis web; do
       grep -Fxq "$service running healthy" <<< "$states"
     done
     grep -Eq '^proxy running *$' <<< "$states"

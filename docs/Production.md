@@ -76,7 +76,7 @@ Require `true` and compare **each** image with the release summary. Stop if
 either check fails. Then pull and inspect the actual images.
 
 ```sh
-docker compose pull db renderer web proxy
+docker compose pull db renderer web redis proxy
 docker compose config --images | while read -r image; do
   docker image inspect --format '{{.Os}}/{{.Architecture}} {{json .Config.Labels}}' "$image" || exit 1
 done
@@ -85,7 +85,7 @@ done
 For web, renderer and db require the host platform, the source label
 `org.opencontainers.image.source` equal to `https://github.com/historyforge/mapwarper`
 and `org.opencontainers.image.revision` equal to the selected commit.
-Caddy is a separate upstream image. Skip option B.
+Redis and Caddy use separate upstream images. Skip option B.
 
 ## Option B. Build your own production images
 
@@ -99,7 +99,7 @@ mode. The test target is for disposable test databases only.
 git rev-parse HEAD
 git status --short
 docker compose build --pull db renderer web
-docker compose pull proxy
+docker compose pull redis proxy
 docker compose config --images
 ```
 
@@ -112,7 +112,7 @@ registry and pin their digests on the host. Test on the target architecture.
 ## Start privately and verify
 
 ```sh
-docker compose up -d --no-build --wait db renderer
+docker compose up -d --no-build --wait db renderer redis
 ```
 
 **Existing data** — return to [the restore procedure](Migrating-from-Rails-4-2.md#2-prove-recovery-on-an-isolated-host)
@@ -129,7 +129,11 @@ docker compose exec web bundle exec rails runner docker/create-admin.rb
 
 Before opening traffic, configure the real hostname, HTTPS termination,
 redirects, mail, [access settings](Configuration.md) and storage backups.
-Keep the private renderer socket and database off the public network.
+Keep Redis, the renderer socket and the database off the public network.
+The [default Redis cache](Production-cache.md) needs room for 256 MiB plus
+overhead. When upgrading an older installation, install the new Compose
+definition and start Redis before switching the web image. Explicitly select
+`MAPWARPER_CACHE_STORE=memory` to retain per-process memory caching.
 Check sign-in, upload, clipping, rectification, a real anonymous tile and
 a mosaic WMS image. Restart and verify persistence. Rehearse a matched
 database and file restore. Record the exact revision, images and settings.

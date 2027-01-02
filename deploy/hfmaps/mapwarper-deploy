@@ -111,7 +111,7 @@ def deploy(service, revision, check):
     require(PINS.read_text() == overlay(pins), 'Unexpected images.yml content. Check for manual edits.')
     previous = ROOT / f'previous-{service}.json'
     before = containers()
-    require(set(before) - {service} == (set(REPOS) | {'proxy'}) - {service},
+    require(set(before) - {service} == (set(REPOS) | {'proxy', 'redis'}) - {service},
             'Expected all other HFMaps containers to be present')
     old = pins[service]
     if revision:

@@ -3,7 +3,7 @@
 ### Docker Compose
 
 With the local secrets initialized, run these commands from the checkout.
-The test project has its own PostGIS database, renderer, socket and volumes.
+The test project has its own PostGIS database, Redis cache, renderer, socket and volumes.
 Its default command reloads the test schema and runs the regular and system
 suites. Keep the project name separate from the running application.
 
@@ -49,6 +49,18 @@ misses.
 
 ```sh
 curl --fail --unix-socket tmp/mapscript.sock http://localhost/health
+```
+
+The Redis integration tests require a dedicated disposable Redis server.
+Start one in another terminal and export the test URL in the Rails shell.
+Never point tests at a shared or production cache.
+
+```sh
+redis-server --bind 127.0.0.1 --port 6380 --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+```
+
+```sh
+export MAPWARPER_TEST_REDIS_URL=redis://127.0.0.1:6380/0
 ```
 
 Use a local test database with PostGIS and have GDAL 3.6 or newer and `file`
