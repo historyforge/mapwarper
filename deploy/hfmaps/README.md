@@ -15,6 +15,15 @@ Check the Errbit dashboard for a new notice after sending a synthetic exception.
 The notifier omits request parameters, headers, session data and full URLs.
 Exception messages and backtraces still go to Errbit.
 
+To check the production middleware and notice format locally, run this from
+the checkout after creating the web container. It uses a loopback receiver with a
+synthetic key and cannot reach the real Errbit service.
+
+```sh
+docker run --rm -i --network none -e SECRET_KEY_BASE_DUMMY=1 -e BASE_URL=maps.example.test \
+  "$(docker compose images -q web)" bundle exec ruby - < test/production/errbit_check.rb
+```
+
 ## HFMaps feature settings
 
 Install the site configuration before activating this Compose overlay. Only the web service reads it. The existing Docker account runs as UID and GID 10001. The file keeps public signup closed and groups enabled. Turning off comments hides the UI and disables the routes while retaining existing records. The production overlay sets `api_enabled: false` in the mounted application configuration. This closes the v1 guide, data and authentication routes while preserving WMS and XYZ access.

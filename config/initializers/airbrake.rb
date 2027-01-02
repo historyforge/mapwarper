@@ -25,7 +25,7 @@ if defined?(Airbrake) && ENV.key?('AIRBRAKE_ID')
     end
 
     # Keep the exception, backtrace and route without collecting request data.
-    notice[:context].slice!(:environment, :component, :action, :route, :httpMethod,
+    notice[:context].slice!(:notifier, :environment, :component, :action, :route, :httpMethod,
                             :severity, :version, :versions, :rootDirectory)
     notice[:environment].clear
     notice[:params].clear
