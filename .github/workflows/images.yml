@@ -1,0 +1,69 @@
+name: Verify MapWarper images
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    env:
+      COMPOSE_PROJECT_NAME: mapwarper-test
+      COMPOSE_FILE: docker-compose.yml:docker-compose.test.yml:.github/compose.ci.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images with disposable test credentials
+        run: |
+          bin/compose-init
+          docker compose build db renderer test web
+
+      - name: Run Rails and Chromium suites with PostGIS and MapScript
+        run: docker compose run --rm test
+
+      - name: Check production Errbit integration offline
+        run: |
+          docker run --rm -i --network none -e SECRET_KEY_BASE_DUMMY=1 -e BASE_URL=maps.example.test \
+            mapwarper-test-web bundle exec ruby - < test/production/errbit_check.rb
+
+      - name: Render a password reset with production settings and the test database
+        run: |
+          docker compose run --rm -T --no-deps \
+            -e BASE_URL=maps.historyforge.net -e MAILER_PROTOCOL=https \
+            -e DATABASE_URL=postgis://mapwarper@db/mapwarper_test \
+            -v "$PWD/deploy/hfmaps/application.yml:/app/config/application.yml:ro" \
+            web bundle exec rails runner - < test/production/password_reset_check.rb
+
+      - name: Remove disposable services and volumes
+        if: always()
+        run: docker compose down --volumes
+
+      - name: Publish and verify the tested images
+        if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'historyforge/mapwarper'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+
+          for service in web renderer db; do
+            repository="ghcr.io/$GITHUB_REPOSITORY"
+            if [[ "$service" != web ]]; then
+              repository+="-$service"
+            fi
+            image="$repository:sha-$GITHUB_SHA"
+            source="mapwarper-test-$service"
+            tested_id=$(docker image inspect --format '{{.Id}}' "$source")
+            docker tag "$source" "$image"
+            docker push "$image"
+            docker pull "$image"
+            [[ $(docker image inspect --format '{{.Id}}' "$image") == "$tested_id" ]]
+            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -F "$repository@sha256:")
+            echo "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

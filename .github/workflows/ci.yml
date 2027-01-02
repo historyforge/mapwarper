@@ -1,0 +1,23 @@
+name: Test and publish MapWarper
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request' || github.repository != 'historyforge/mapwarper'
+    uses: ./.github/workflows/images.yml
+
+  release:
+    if: github.event_name == 'push' && github.repository == 'historyforge/mapwarper'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      publish: true
