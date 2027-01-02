@@ -4,18 +4,13 @@ defaults: &defaults
   comments_enabled: true
   api_enabled: true
   email: example_user@example.com
-  addthis_twitter_user: example_user@example.com
-  addthis_user: example_user
   google_analytics_code:
-  google_analytics_cookie_path:  ""
   src_maps_dir: 
   dst_maps_dir: 
-  mapzen_key: "ABC"
   geocode_country: ""
   geoparse_geocodexyz_key: ""
   geoparse_region: ""
   geoparse_enable: false
-  host: "localhost:3000"
   site_name: "MapWarper"
   full_site_name: "MapWarper.net"
   reply_to: "example@example.com"
@@ -30,12 +25,8 @@ defaults: &defaults
   omniauth_github_secret: "ABC"
   omniauth_facebook_key: "ABC"
   omniauth_facebook_secret: "ABC"
-  id_key: ""
-  id_secret: ""
   mapbox_access_token: ""
-  localeapp_api_key: ""
   import_maps_sftp_path: "/home/sftpuser/maps"
-  #gdal_path: "/home/fwtools/bin_safe/"
   gdal_path: ""
   gdal_memory_limit: ""
   maptiler_key: ""
