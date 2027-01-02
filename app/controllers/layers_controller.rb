@@ -1,6 +1,6 @@
 class LayersController < ApplicationController
   layout 'layerdetail', :only => [:show,  :edit, :export, :metadata]
-  before_action :authenticate_user! , :except => [:wms, :wms2, :show_kml, :show, :index, :metadata, :maps, :thumb, :geosearch, :comments, :tile]
+  before_action :authenticate_user! , :except => [:wms, :show_kml, :show, :index, :metadata, :maps, :thumb, :geosearch, :comments, :tile]
   before_action :check_administrator_role, :only => [:publish, :toggle_visibility, :merge]
   
   before_action :find_layer, :only => [:show, :export, :metadata, :toggle_visibility, :update_year, :publish, :remove_map, :merge, :maps, :thumb, :comments]
@@ -459,29 +459,6 @@ class LayersController < ApplicationController
     send_data data, :type => content_type, :disposition => 'inline'
   end
 
-  def wms2
-    rasters = Layer.visible.with_maps.map do |layer|
-      {
-        name: "layer_#{layer.id}",
-        title: "#{layer.id}: #{snippet(layer.name, 15)}",
-        tileindex: layer.tileindex_path,
-        metadata: {
-          wms_abstract: "#{layer.rectified_maps_count} maps. #{layer.rectified_percent.to_i}% Complete [Depicts:#{layer.depicts_year}]",
-          wms_keywordlist: "depictsYear:#{layer.depicts_year},totalMaps:#{layer.maps_count}," \
-                           "numberWarpedMaps:#{layer.rectified_maps_count},percentComplete:#{layer.rectified_percent.to_i}," \
-                           "lastUpdated:#{layer.updated_at}"
-        }
-      }
-    end
-
-    result = MapScriptRenderer.render(
-      parameters: MapScriptRenderer.parameters(params).merge('STYLES' => ''),
-      online_resource: wms2_layer_url(params[:id]),
-      rasters: rasters
-    )
-    send_data result.body, :type => result.content_type, :disposition => 'inline'
-  end
-
   private
 
   def check_if_layer_is_editable
@@ -491,12 +468,6 @@ class LayersController < ApplicationController
       flash[:notice] = t('layers.edit.cannot_edit_others')
       redirect_to layer_path
     end
-  end
-
-
-  #little helper method
-  def snippet(thought, wordcount)
-    thought.split[0..(wordcount-1)].join(" ") +(thought.split.size > wordcount ? "..." : "")
   end
 
   def find_layer

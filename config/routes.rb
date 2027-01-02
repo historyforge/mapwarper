@@ -100,7 +100,6 @@ Rails.application.routes.draw do
       get 'toggle_visibility'
       patch 'update_year'
       get 'wms'
-      get 'wms2'
       get 'maps'
       get 'export'
       get 'metadata'

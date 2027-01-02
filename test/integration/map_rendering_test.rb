@@ -54,7 +54,7 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
       GET_MAP.merge('HEIGHT' => '{height}')
     ]
     without_renderer do
-      [wms_map_path(@map), wms_layer_path(@layer), "/layers/#{@layer.id}/wms2"].each do |url|
+      [wms_map_path(@map), wms_layer_path(@layer)].each do |url|
         invalid.each do |query|
           get url, params: query
           assert_response :bad_request, "#{url} #{query.inspect}"
@@ -242,19 +242,13 @@ class MapRenderingTest < ActionDispatch::IntegrationTest
     assert_empty tile.xpath('//NetworkLink')
   end
 
-  test 'multi-mosaic WMS advertises and serves public mosaics only' do
+  test 'retired aggregate WMS returns 404 for an existing mosaic' do
     url = "/layers/#{@layer.id}/wms2"
     get url, params: GET_MAP.merge('REQUEST' => 'GetCapabilities')
-    assert_response :success
-    assert_includes response.body, "<Name>layer_#{@layer.id}</Name>"
-    refute_includes response.body, "<Name>layer_#{@private_layer.id}</Name>"
+    assert_response :not_found
 
     get url, params: GET_MAP.merge('LAYERS' => "layer_#{@layer.id}")
-    assert_png_pixel(WEST, 64)
-    assert_png_pixel(EAST, 192)
-
-    get url, params: GET_MAP.merge('LAYERS' => "layer_#{@private_layer.id}")
-    assert_match(/ServiceException/, response.body)
+    assert_response :not_found
   end
 
   test 'an unavailable renderer returns a non-cacheable service error' do
