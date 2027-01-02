@@ -66,13 +66,14 @@ def pull(service, sha):
 
 
 def overlay(pins):
-    if not pins:
-        return 'services: {}\n'
+    require(set(pins) == set(REPOS), 'Expected image pins for web, renderer and db')
     lines = ['services:']
     for service, ref in sorted(pins.items()):
-        require(re.fullmatch(re.escape(REPOS[service]) + '@sha256:[a-f0-9]{64}', ref),
-                f'Invalid digest pin for {service}')
-        lines.extend([f'  {service}:', '    build: !reset null', f'    image: {ref}'])
+        registry = re.escape(REPOS[service]) + '@sha256:[a-f0-9]{64}'
+        local = 'mapwarper-' + service + ':rollback-[a-f0-9]{64}'
+        require(re.fullmatch(registry, ref) or re.fullmatch(local, ref),
+                f'Invalid image pin for {service}')
+        lines.extend([f'  {service}:', f'    image: {ref}'])
     return '\n'.join(lines) + '\n'
 
 
@@ -95,12 +96,11 @@ def containers():
 
 def verify_config(before, after, service, ref):
     spec = after['services'][service]
-    require(spec.get('image') == ref and ('build' in spec) == (ref is None),
+    require(spec.get('image') == ref and 'build' not in spec,
             'Compose did not select the expected image and build settings')
     # All other services, credentials, networks and mounts must be identical.
     for model in (before, after):
         spec = model['services'][service]
-        spec.pop('build', None)
         spec.pop('image', None)
     require(before == after, 'Unexpected Compose change outside the selected image')
 
@@ -113,13 +113,13 @@ def deploy(service, revision, check):
     before = containers()
     require(set(before) - {service} == (set(REPOS) | {'proxy'}) - {service},
             'Expected all other HFMaps containers to be present')
-    old = pins.get(service)
+    old = pins[service]
     if revision:
-        running = image(old or f'mapwarper-{service}')
+        running = image(old)
         require(service in before and before[service][-1] == running['Id'],
                 'Running image differs from configured image. Reconcile before deploying.')
         sha = release(revision)
-        if old:
+        if old.startswith('ghcr.io/'):
             base = running['Config']['Labels']['org.opencontainers.image.revision']
             if base != sha:
                 print(f'Review changes: https://github.com/{PROJECT}/compare/{base}..{sha}')
@@ -128,13 +128,10 @@ def deploy(service, revision, check):
         saved = json.loads(previous.read_text())
         require(saved['replacement'] == old, 'Rollback record does not match the current pin')
         ref, expected = saved['ref'], saved['id']
-        require(image(ref or f'mapwarper-{service}')['Id'] == expected, 'Previous image missing or changed')
+        require(image(ref)['Id'] == expected, 'Previous image missing or changed')
 
-    print(f'{service}: {old or before[service][-1]} -> {ref or expected}', flush=True)
-    if ref is None:
-        del pins[service]
-    else:
-        pins[service] = ref
+    print(f'{service}: {old} -> {ref}', flush=True)
+    pins[service] = ref
     with tempfile.TemporaryDirectory(dir=ROOT) as work:
         candidate = Path(work) / 'images.yml'
         candidate.write_text(overlay(pins))

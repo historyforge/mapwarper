@@ -1,0 +1,19 @@
+[Unit]
+Description=MapWarper
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+RequiresMountsFor=/mnt/historyforge_maps_next
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/etc/mapwarper
+ExecStartPre=/usr/bin/mountpoint -q /mnt/historyforge_maps_next
+ExecStart=/usr/local/sbin/mapwarper-compose up -d --no-build --pull never --wait --wait-timeout 180
+ExecStop=/usr/local/sbin/mapwarper-compose stop -t 60
+TimeoutStartSec=240
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
